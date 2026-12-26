@@ -18,6 +18,7 @@ import { Hono } from 'hono';
 import pg from 'pg';
 import { attachDatabasePool } from '@neon/functions';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createCodeEscapeHonoRouter } from './codeEscapeRoutes.js';
 import {
   S3Client,
   PutObjectCommand,
@@ -1296,5 +1297,7 @@ app.delete('/avatars/:fileId', requireAuth, async (c) => {
 
   return c.json({ deleted: true, fileId });
 });
+
+app.route('/code-escape', createCodeEscapeHonoRouter(requireAuth));
 
 export default app;

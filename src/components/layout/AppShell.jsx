@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Map,
+  Gamepad2,
   Terminal,
   Award,
   Trophy,
@@ -134,6 +135,7 @@ export function AppShell({ children }) {
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/learn', label: 'Learning Path', icon: Map },
+    { to: '/gaming', label: 'Gaming', icon: Gamepad2 },
     { to: '/tournaments', label: 'Weekly Tournaments', icon: Trophy },
     { to: '/playground', label: 'Coding Playground', icon: Terminal },
     { to: '/achievements', label: 'Achievements', icon: Award },

@@ -14,6 +14,7 @@ const QuizArenaPage = lazy(() => import('./pages/QuizArenaPage'));
 const TournamentsPage = lazy(() => import('./pages/TournamentsPage'));
 const TournamentExamPage = lazy(() => import('./pages/TournamentExamPage'));
 const TournamentResultsPage = lazy(() => import('./pages/TournamentResultsPage'));
+const GamingPage = lazy(() => import('./pages/GamingPage'));
 const CodingPlaygroundPage = lazy(() => import('./pages/CodingPlaygroundPage'));
 const AchievementsPage = lazy(() => import('./pages/AchievementsPage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
@@ -95,6 +96,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <TournamentResultsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/gaming"
+            element={
+              <ProtectedRoute>
+                <GamingPage />
               </ProtectedRoute>
             }
           />

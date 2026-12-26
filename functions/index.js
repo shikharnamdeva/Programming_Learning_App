@@ -521,3 +521,5 @@ export const adminManageContent = onCall(async (request) => {
 
   throw new HttpsError('invalid-argument', `Unsupported admin action: ${action}`);
 });
+
+export { codeEscapeAction } from './codeEscape.js';

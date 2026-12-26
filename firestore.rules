@@ -186,5 +186,36 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if false;
     }
+
+    // 8. CODE ESCAPE — Authoritative Single & Multiplayer Escape Room Collections
+    // Private room documents readable ONLY by verified room members; 100% write-locked from client!
+    match /codeEscapeRooms/{roomId} {
+      allow read: if isSignedIn() && (request.auth.uid in resource.data.memberUids || isAdmin());
+      allow write: if false;
+    }
+
+    match /codeEscapePlayerProgress/{progressId} {
+      allow read: if isSignedIn()
+        && (resource.data.uid == request.auth.uid
+            || (exists(/databases/$(database)/documents/codeEscapeRooms/$(resource.data.roomId))
+                && request.auth.uid in get(/databases/$(database)/documents/codeEscapeRooms/$(resource.data.roomId)).data.memberUids)
+            || isAdmin());
+      allow write: if false;
+    }
+
+    // Server-only puzzle answers — NEVER readable by learners!
+    match /codeEscapePuzzleSecrets/{puzzleId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /codeEscapeResults/{resultId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /codeEscapeStats/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
   }
 }

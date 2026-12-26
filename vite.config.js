@@ -1,8 +1,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+function codeEscapeDevApiPlugin() {
+  return {
+    name: 'codequest-code-escape-dev-api',
+    configureServer(server) {
+      server.middlewares.use('/api/code-escape', async (req, res) => {
+        const mod = await import('./api/code-escape.js');
+        return mod.default(req, res);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), codeEscapeDevApiPlugin()],
   server: {
     port: 5173,
     open: false,
