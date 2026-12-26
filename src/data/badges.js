@@ -4,10 +4,10 @@
  * Categories:
  * 1. Starter & Mastery Skill Badges (First Steps, Flawless Compiler, Streak Badges)
  * 2. Every-10-Levels Milestone Badges (10, 20, 30, 40, 50, 60, 70, 80, 90, 100 — plus automatic
- *    dynamic generation in `gameEngine.js` for 110, 120, 130... without upper limit!)
- * 3. Unit Completion Badges (dynamically synced from every published curriculum unit)
- * 4. Advanced Topic Badges (Pointers & Heap, Bitwise & Multi-File Systems, Data Structures & Algorithms, Capstone)
- * 5. Complete Language Mastery Badges (dynamically unlocked only when 100% of a fully published language track is completed)
+ *    dynamic generation in `gameEngine.js` for 110, 120, 130... without upper limit, counting
+ *    completed levels cumulatively across ALL programming languages!)
+ * 3. Advanced Topic Badges (Pointers & Heap, Bitwise & Multi-File Systems, Data Structures & Algorithms, Capstone)
+ * 4. Complete Language Mastery Badges (dynamically unlocked only when 100% of a fully published language track is completed)
  */
 
 export const INITIAL_BADGES = [
@@ -237,17 +237,72 @@ export const INITIAL_BADGES = [
     bonusXP: 110,
   },
 
-  // Final Language Mastery Badge (dynamically verified against ALL published levels of a complete language!)
+  // Final Language Mastery Badges (unlocked when 100% of a fully published language track is completed)
   {
     id: 'mastery_c_complete',
     name: 'Complete C Language Grandmaster',
-    description: 'Complete 100% of the entire Beginner-to-Advanced C Programming curriculum across all published units and levels!',
+    description: 'Complete 100% of the entire Beginner-to-Advanced C Programming curriculum across all published levels!',
     icon: '🎖️',
     tier: 'legendary',
     category: 'language_mastery',
     conditionType: 'language_complete',
     conditionLanguageId: 'c',
     bonusXP: 250,
+  },
+  {
+    id: 'mastery_cpp_complete',
+    name: 'Modern C++ Grandmaster',
+    description: 'Complete 100% of the Beginner-to-Advanced C++ curriculum across all published levels!',
+    icon: '🚀',
+    tier: 'legendary',
+    category: 'language_mastery',
+    conditionType: 'language_complete',
+    conditionLanguageId: 'cpp',
+    bonusXP: 200,
+  },
+  {
+    id: 'mastery_python_complete',
+    name: 'Pythonic Architect Grandmaster',
+    description: 'Complete 100% of the Beginner-to-Advanced Python curriculum across all published levels!',
+    icon: '🐍',
+    tier: 'legendary',
+    category: 'language_mastery',
+    conditionType: 'language_complete',
+    conditionLanguageId: 'python',
+    bonusXP: 200,
+  },
+  {
+    id: 'mastery_java_complete',
+    name: 'JVM Enterprise Grandmaster',
+    description: 'Complete 100% of the Beginner-to-Advanced Java curriculum across all published levels!',
+    icon: '☕',
+    tier: 'legendary',
+    category: 'language_mastery',
+    conditionType: 'language_complete',
+    conditionLanguageId: 'java',
+    bonusXP: 200,
+  },
+  {
+    id: 'mastery_javascript_complete',
+    name: 'JavaScript Systems Grandmaster',
+    description: 'Complete 100% of the Beginner-to-Advanced JavaScript curriculum across all published levels!',
+    icon: '✨',
+    tier: 'legendary',
+    category: 'language_mastery',
+    conditionType: 'language_complete',
+    conditionLanguageId: 'javascript',
+    bonusXP: 200,
+  },
+  {
+    id: 'mastery_web_complete',
+    name: 'Web UI & CSS Systems Grandmaster',
+    description: 'Complete 100% of the Beginner-to-Advanced HTML & CSS curriculum across all published levels!',
+    icon: '🎨',
+    tier: 'legendary',
+    category: 'language_mastery',
+    conditionType: 'language_complete',
+    conditionLanguageId: 'html-css',
+    bonusXP: 200,
   },
 ];
 

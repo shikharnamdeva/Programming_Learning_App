@@ -21,6 +21,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Modal, Pill, Tabs } from '../components/ui/DesignSystem';
 import { FloatingXpIndicator, MotionSection } from '../components/ui/MotionPrimitives';
+import { EmbeddedCompiler } from '../components/compiler/EmbeddedCompiler';
 import { INITIAL_LANGUAGES } from '../data/languages';
 import {
   getCodingChallengesForLanguage,
@@ -39,7 +40,7 @@ import { buildTransactionId } from '../services/gameEngine';
 import { requestAiTutorHelp } from '../services/aiTutorService';
 
 const EXECUTION_LANGUAGES = INITIAL_LANGUAGES.filter((l) =>
-  ['c', 'cpp', 'python', 'javascript', 'java'].includes(l.id)
+  ['c', 'cpp', 'python', 'javascript', 'java', 'html-css'].includes(l.id)
 );
 
 export default function CodingPlaygroundPage() {
@@ -52,11 +53,12 @@ export default function CodingPlaygroundPage() {
   const initialLang =
     searchParams.get('lang') ||
     paramChallenge?.languageId ||
-    (['c', 'cpp', 'python', 'javascript', 'java'].includes(user?.selectedLanguage)
+    (['c', 'cpp', 'python', 'javascript', 'java', 'html-css'].includes(user?.selectedLanguage)
       ? user.selectedLanguage
       : 'c');
 
   const [labTab, setLabTab] = useState(searchParams.get('tab') || 'challenges'); // 'challenges' | 'projects' | 'debug'
+  const [compilerView, setCompilerView] = useState('live'); // 'live' (OneCompiler embed — zero API keys) | 'judge0' (optional backend tests)
   const [selectedLangId, setSelectedLangId] = useState(
     EXECUTION_LANGUAGES.some((l) => l.id === initialLang) ? initialLang : 'c'
   );
@@ -283,8 +285,8 @@ export default function CodingPlaygroundPage() {
         <MotionSection group={0} className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <Pill tone="cyan">ISOLATED MONACO IDE</Pill>
-              <Pill tone="purple">BACKEND-VERIFIED JUDGE0 ARCHITECTURE</Pill>
+              <Pill tone="emerald">LIVE ONECOMPILER SANDBOX (NO API REQUIRED)</Pill>
+              <Pill tone="purple">6 LANGUAGES SUPPORTED</Pill>
               <FloatingXpIndicator amount={xpBurst.amount} triggerKey={xpBurst.key} />
             </div>
             <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
@@ -293,6 +295,33 @@ export default function CodingPlaygroundPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {labTab !== 'debug' && (
+              <div className="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setCompilerView('live')}
+                  className={`px-3 py-2 ${
+                    compilerView === 'live'
+                      ? 'bg-quest-purple text-white'
+                      : 'bg-white dark:bg-navy-900 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Live Compiler
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompilerView('judge0')}
+                  className={`px-3 py-2 ${
+                    compilerView === 'judge0'
+                      ? 'bg-quest-purple text-white'
+                      : 'bg-white dark:bg-navy-900 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Graded Tests
+                </button>
+              </div>
+            )}
+
             <select
               aria-label="Programming language selector"
               value={selectedLangId}
@@ -430,7 +459,27 @@ export default function CodingPlaygroundPage() {
           )}
         </MotionSection>
 
-        {/* Split Editor & Execution I/O Panels */}
+        {/* Embedded Official OneCompiler Live Sandbox for Challenges & Projects (NO custom API / NO keys!) */}
+        {labTab !== 'debug' && compilerView === 'live' ? (
+          <MotionSection group={3}>
+            <EmbeddedCompiler
+              languageId={selectedLangId}
+              starterCode={
+                activeChallenge && activeChallenge.languageId === selectedLangId
+                  ? activeChallenge.starterCode
+                  : activeLang.defaultStarterCode
+              }
+              sampleInput={
+                activeChallenge && activeChallenge.languageId === selectedLangId
+                  ? activeChallenge.sampleInput || ''
+                  : ''
+              }
+              theme={theme}
+              onCodeChange={(updated) => setCode(updated)}
+            />
+          </MotionSection>
+        ) : (
+        /* Split Editor & Execution I/O Panels (Debugging Lab / Verify Bug Fixes kept 100% EXACTLY unchanged!) */
         <MotionSection group={3} className="grid lg:grid-cols-12 gap-5">
           {/* Monaco Code Editor */}
           <Card className="lg:col-span-7 p-0 overflow-hidden flex flex-col">
@@ -709,6 +758,7 @@ export default function CodingPlaygroundPage() {
             </Card>
           </div>
         </MotionSection>
+        )}
       </div>
 
       <Modal

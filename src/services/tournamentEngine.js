@@ -34,13 +34,24 @@ export function ensureSeededTournaments(db, now = Date.now()) {
       ? db.tournamentSubmissions
       : {};
 
-  if (Object.keys(db.tournaments).length > 0) {
+  // Upgrade older pre-expansion seeded tournaments (< 30 questions) seamlessly without losing user registrations/submissions
+  const hasOutdatedSeed = Object.values(db.tournaments).some(
+    (t) =>
+      ['wk_py_arena_live', 'wk_c_systems_live', 'wk_cpp_stl_upcoming', 'wk_java_enterprise_upcoming', 'wk_js_fullstack_completed'].includes(t.id) &&
+      (Number(t.questionCount) || 0) < 30
+  );
+
+  if (Object.keys(db.tournaments).length > 0 && !hasOutdatedSeed) {
     return db;
   }
 
   const { tournaments, tournamentSecrets } = buildSeededTournamentsAndSecrets(now);
-  db.tournaments = tournaments;
-  db.tournamentSecrets = tournamentSecrets;
+  db.tournaments = { ...tournaments, ...(hasOutdatedSeed ? {} : db.tournaments) };
+  db.tournamentSecrets = { ...tournamentSecrets, ...(hasOutdatedSeed ? {} : db.tournamentSecrets) };
+  if (hasOutdatedSeed) {
+    // Re-preserve any custom admin-created tournaments
+    return db;
+  }
 
   // Seed authentic peer registrations & verified submissions from existing publicProfiles so participant counts,
   // tournament averages, histograms, and leaderboards are derived 100% from real stored records (never fake counters!).

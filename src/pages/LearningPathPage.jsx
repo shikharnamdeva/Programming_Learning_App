@@ -292,6 +292,11 @@ export default function LearningPathPage() {
                     </Button>
                   </Link>
                 )}
+                <Link to={`/quiz/${activeLanguageObj.id}`}>
+                  <Button variant="emerald" size="sm" icon={Play}>
+                    30-Q Quiz (45m)
+                  </Button>
+                </Link>
                 <Button variant="secondary" size="xs" onClick={() => setAllUnitsExpanded(true)}>
                   Expand All Units
                 </Button>

@@ -26,6 +26,7 @@ import {
   getAllLanguages,
   getCompleteBadgeCatalog,
   getLanguageProgressAnalytics,
+  isUnitBadge,
 } from '../data/curriculum';
 import { fetchLeaderboard } from '../services/backendService';
 
@@ -38,7 +39,9 @@ export default function DashboardPage() {
   const activeLang = languages.find((l) => l.id === activeLangId) || languages[0];
 
   const progressMap = snapshot?.progressMap || {};
-  const achievements = snapshot?.achievements || [];
+  const achievements = (snapshot?.achievements || []).filter(
+    (a) => !isUnitBadge(a.badgeSnapshot || a.badgeId)
+  );
   const transactions = snapshot?.transactions || [];
   const todayActivity = snapshot?.todayActivity || {
     xpEarnedToday: 0,

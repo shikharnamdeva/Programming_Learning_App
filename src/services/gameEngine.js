@@ -20,9 +20,9 @@ import {
 } from '../data/badges';
 import {
   getCompleteBadgeCatalog,
-  getLevelsForUnit,
   getPublishedLevelsForLanguage,
   isLanguageCompleteCurriculumPublished,
+  isUnitBadge,
 } from '../data/curriculum';
 
 export function buildTransactionId(uid, sourceType, sourceId) {
@@ -327,8 +327,12 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
 
   // Merge state/admin custom badges with dynamic unit badges
   const mergedMap = new Map();
-  baseCatalog.forEach((b) => mergedMap.set(b.id, b));
-  stateBadges.forEach((b) => mergedMap.set(b.id, b));
+  baseCatalog.forEach((b) => {
+    if (!isUnitBadge(b)) mergedMap.set(b.id, b);
+  });
+  stateBadges.forEach((b) => {
+    if (!isUnitBadge(b)) mergedMap.set(b.id, b);
+  });
 
   const userCompletedLevels = Object.values(state.userProgress || {}).filter(
     (p) => p.uid === uid && p.status === 'completed'
@@ -378,15 +382,6 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
           badge.conditionLevels.length > 0 &&
           badge.conditionLevels.every((lvlId) => completedLevelIds.has(String(lvlId)));
         break;
-
-      case 'unit_complete': {
-        const langId = badge.conditionLanguageId || 'c';
-        const unitLevels = getLevelsForUnit(langId, badge.conditionUnitId);
-        eligible =
-          unitLevels.length > 0 &&
-          unitLevels.every((ul) => completedByLangAndLevel.has(`${langId}::${ul.id}`));
-        break;
-      }
 
       case 'language_complete': {
         const langId = badge.conditionLanguageId || 'c';
@@ -448,7 +443,9 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
   }
 
   if (state.publicProfiles[uid]) {
-    const totalBadges = Object.values(state.userAchievements).filter((a) => a.uid === uid).length;
+    const totalBadges = Object.values(state.userAchievements).filter(
+      (a) => a.uid === uid && !isUnitBadge(a.badgeSnapshot || a.badgeId)
+    ).length;
     state.publicProfiles[uid].badgesCount = totalBadges;
     state.publicProfiles[uid].completedLevelsCount = completedCount;
   }

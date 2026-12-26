@@ -92,7 +92,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     const snap = await fetchLearnerSnapshot(user.uid);
     const unlockedBadgeIds = snap.achievements.map((a) => a.badgeId);
     expect(unlockedBadgeIds).toContain('first_steps');
-    expect(unlockedBadgeIds).toContain('badge_c_unit_01');
+    expect(unlockedBadgeIds).not.toContain('badge_c_unit_01');
     expect(unlockedBadgeIds).toContain('perfectionist');
 
     // Verify Unit 1 +100 XP bonus transaction exists once

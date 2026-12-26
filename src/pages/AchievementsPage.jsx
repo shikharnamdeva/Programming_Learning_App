@@ -6,9 +6,9 @@ import { Card, Pill, ProgressBar, Tabs } from '../components/ui/DesignSystem';
 import { MotionSection } from '../components/ui/MotionPrimitives';
 import {
   getCompleteBadgeCatalog,
-  getLevelsForUnit,
   getPublishedLevelsForLanguage,
   isLanguageCompleteCurriculumPublished,
+  isUnitBadge,
 } from '../data/curriculum';
 
 export default function AchievementsPage() {
@@ -16,7 +16,9 @@ export default function AchievementsPage() {
   const [filter, setFilter] = useState('all');
 
   const badges = getCompleteBadgeCatalog();
-  const earnedList = snapshot?.achievements || [];
+  const earnedList = (snapshot?.achievements || []).filter(
+    (a) => !isUnitBadge(a.badgeSnapshot || a.badgeId)
+  );
   const earnedMap = new Map(earnedList.map((a) => [a.badgeId, a]));
 
   // Include any dynamically unlocked milestone badges beyond 100 (e.g., 110, 120...)
@@ -49,7 +51,6 @@ export default function AchievementsPage() {
     const isUnlocked = earnedMap.has(b.id);
     if (filter === 'unlocked') return isUnlocked;
     if (filter === 'milestone') return b.category === 'milestone';
-    if (filter === 'unit') return b.category === 'unit';
     if (filter === 'advanced') return b.category === 'advanced' || b.category === 'language_mastery';
     if (filter === 'mastery') return b.category === 'starter' || b.category === 'mastery' || b.category === 'streak';
     return true;
@@ -104,18 +105,6 @@ export default function AchievementsPage() {
           label: `${doneCount}/${reqs.length} Required Topics`,
         };
       }
-      case 'unit_complete': {
-        const langId = badge.conditionLanguageId || 'c';
-        const uLevels = getLevelsForUnit(langId, badge.conditionUnitId);
-        const doneCount = uLevels.filter((ul) =>
-          completedByLangAndLevel.has(`${langId}::${ul.id}`)
-        ).length;
-        return {
-          current: doneCount,
-          target: Math.max(1, uLevels.length),
-          label: `${doneCount}/${uLevels.length} Unit Levels`,
-        };
-      }
       case 'language_complete': {
         const langId = badge.conditionLanguageId || 'c';
         const fullyPublished = isLanguageCompleteCurriculumPublished(langId);
@@ -146,7 +135,7 @@ export default function AchievementsPage() {
               Badges &amp; Mastery Milestones
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Calculated from verified completed levels: earn a milestone badge every <strong>10 levels</strong> (10, 20, 30...100, 110+), unit badges, advanced topic honors, and full-language mastery awards.
+              Calculated cumulatively across all languages: earn a milestone badge every <strong>10 completed levels</strong> (10, 20, 30...100, 110+), advanced topic honors, and full-language mastery awards.
             </p>
           </div>
 
@@ -176,11 +165,6 @@ export default function AchievementsPage() {
               id: 'milestone',
               label: 'Every 10 Levels',
               badge: allDisplayBadges.filter((b) => b.category === 'milestone').length,
-            },
-            {
-              id: 'unit',
-              label: 'Unit Badges',
-              badge: allDisplayBadges.filter((b) => b.category === 'unit').length,
             },
             {
               id: 'advanced',

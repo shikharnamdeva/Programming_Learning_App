@@ -10,6 +10,9 @@
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const MIN_TOURNAMENT_QUESTIONS = 30;
+
+import { buildBalancedAssessmentPool } from './curriculum/quizBankBuilder';
 
 export function buildSeededTournamentsAndSecrets(anchorNowMs = Date.now()) {
   const blueprints = [
@@ -391,9 +394,23 @@ export function buildSeededTournamentsAndSecrets(anchorNowMs = Date.now()) {
   const tournamentSecrets = {};
 
   for (const bp of blueprints) {
-    const maxScore = bp.items.reduce((s, q) => s + Number(q.marks || 0), 0);
-    const publicQuestions = bp.items.map(({ secret: _secret, ...publicFields }) => publicFields);
-    const secretsMap = {};
+    const corePublic = bp.items.map(({ secret: _secret, ...publicFields }) => publicFields);
+    const excludePrompts = new Set(corePublic.map((q) => String(q.prompt || '').trim().toLowerCase()));
+    const neededExtra = Math.max(0, MIN_TOURNAMENT_QUESTIONS - corePublic.length);
+
+    // Pull remaining unique, balanced Beginner -> Intermediate -> Advanced verified questions
+    // strictly into server-separated public/secret maps (never duplicate, never trivial!)
+    const extraPool = buildBalancedAssessmentPool(bp.languageId, {
+      targetCount: neededExtra,
+      excludePrompts,
+      idPrefix: `tx_${bp.id}`,
+      marksPerQuestion: 2,
+      seedOffset: bp.languageId.length * 3,
+    });
+
+    const publicQuestions = [...corePublic, ...extraPool.publicQuestions];
+    const maxScore = publicQuestions.reduce((s, q) => s + Number(q.marks || 0), 0);
+    const secretsMap = { ...extraPool.secretsById };
     bp.items.forEach((item) => {
       secretsMap[item.id] = {
         questionId: item.id,
@@ -413,7 +430,7 @@ export function buildSeededTournamentsAndSecrets(anchorNowMs = Date.now()) {
       registrationCloseAt: bp.registrationCloseAt,
       startsAt: bp.startsAt,
       endsAt: bp.endsAt,
-      durationMinutes: bp.durationMinutes,
+      durationMinutes: 45, // Standardized 45-minute tournament duration across all contests
       maxScore,
       questionCount: publicQuestions.length,
       negativeMarking: bp.negativeMarking,

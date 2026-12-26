@@ -447,7 +447,7 @@ export default function TournamentExamPage() {
               Question Navigation
             </h2>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-1.5">
               {questions.map((q, idx) => {
                 const answered = isQuestionAnswered(q);
                 const flagged = reviewSet.has(q.id);

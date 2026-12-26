@@ -25,10 +25,15 @@ import { C_UNIT_09_DEF, C_UNIT_09_LEVELS } from './c/unit09_algorithms_projects'
 import { ALL_C_CODING_CHALLENGES } from './c/c_coding_challenges';
 import { MULTI_LANGUAGE_UNITS, MULTI_LANGUAGE_LEVELS } from './tracks/multiLanguageTracks';
 import { PYTHON_EXPANDED_LEVELS } from './tracks/pythonExpanded';
+import { PYTHON_FULL_EXPANSION_LEVELS } from './tracks/pythonFullExpansion';
 import { CPP_EXPANDED_LEVELS } from './tracks/cppExpanded';
+import { CPP_FULL_EXPANSION_LEVELS } from './tracks/cppFullExpansion';
 import { JAVASCRIPT_EXPANDED_LEVELS } from './tracks/javascriptExpanded';
+import { JAVASCRIPT_FULL_EXPANSION_LEVELS } from './tracks/javascriptFullExpansion';
 import { JAVA_EXPANDED_LEVELS } from './tracks/javaExpanded';
+import { JAVA_FULL_EXPANSION_LEVELS } from './tracks/javaFullExpansion';
 import { WEB_EXPANDED_LEVELS } from './tracks/webExpanded';
+import { WEB_FULL_EXPANSION_LEVELS } from './tracks/webFullExpansion';
 import { enrichPublishedLesson } from './lessonEnrichment';
 import {
   MULTI_LANG_CODING_CHALLENGES,
@@ -70,11 +75,11 @@ const BUILTIN_LEVELS_BY_LANG = {
     ...C_UNIT_08_LEVELS,
     ...C_UNIT_09_LEVELS,
   ],
-  cpp: [...(MULTI_LANGUAGE_LEVELS.cpp || []), ...CPP_EXPANDED_LEVELS],
-  python: [...(MULTI_LANGUAGE_LEVELS.python || []), ...PYTHON_EXPANDED_LEVELS],
-  javascript: [...(MULTI_LANGUAGE_LEVELS.javascript || []), ...JAVASCRIPT_EXPANDED_LEVELS],
-  java: [...(MULTI_LANGUAGE_LEVELS.java || []), ...JAVA_EXPANDED_LEVELS],
-  'html-css': [...(MULTI_LANGUAGE_LEVELS['html-css'] || []), ...WEB_EXPANDED_LEVELS],
+  cpp: [...(MULTI_LANGUAGE_LEVELS.cpp || []), ...CPP_EXPANDED_LEVELS, ...CPP_FULL_EXPANSION_LEVELS],
+  python: [...(MULTI_LANGUAGE_LEVELS.python || []), ...PYTHON_EXPANDED_LEVELS, ...PYTHON_FULL_EXPANSION_LEVELS],
+  javascript: [...(MULTI_LANGUAGE_LEVELS.javascript || []), ...JAVASCRIPT_EXPANDED_LEVELS, ...JAVASCRIPT_FULL_EXPANSION_LEVELS],
+  java: [...(MULTI_LANGUAGE_LEVELS.java || []), ...JAVA_EXPANDED_LEVELS, ...JAVA_FULL_EXPANSION_LEVELS],
+  'html-css': [...(MULTI_LANGUAGE_LEVELS['html-css'] || []), ...WEB_EXPANDED_LEVELS, ...WEB_FULL_EXPANSION_LEVELS],
 };
 
 // Optional hook injected by backendService to merge dynamic Admin additions without circular init issues
@@ -259,38 +264,34 @@ export function getAllLanguages() {
 }
 
 /**
- * Returns the complete dynamic badge catalog (built-in + unit completion badges + admin badges).
+ * Helper to identify deprecated unit-completion badges so they are excluded everywhere
+ * without altering user progress, level unlocking, or course completion.
+ */
+export function isUnitBadge(badgeOrId) {
+  if (!badgeOrId) return false;
+  if (typeof badgeOrId === 'string') {
+    return /^badge_(?:[a-z0-9-]+_)?unit_/i.test(badgeOrId);
+  }
+  return (
+    badgeOrId.category === 'unit' ||
+    badgeOrId.conditionType === 'unit_complete' ||
+    /^badge_(?:[a-z0-9-]+_)?unit_/i.test(String(badgeOrId.id || badgeOrId.badgeId || ''))
+  );
+}
+
+/**
+ * Returns the complete dynamic badge catalog (built-in milestones, advanced, mastery & admin badges).
+ * Unit completion badges are intentionally excluded per product policy.
  */
 export function getCompleteBadgeCatalog() {
   const { badges: storedBadges = INITIAL_BADGES } = dynamicAdditionsGetter();
-  const catalog = [...storedBadges];
-  const existingIds = new Set(catalog.map((b) => b.id));
-
-  const langs = getAllLanguages();
-  for (const lang of langs) {
-    const pubUnits = getUnitsForLanguage(lang.id, { includeDrafts: false });
-    for (const unit of pubUnits) {
-      const b = unit.badge || {
-        id: `badge_unit_${unit.id}`,
-        name: `${unit.title.split(':')[0]} Conqueror`,
-        description: `Complete all levels in ${unit.title} (${lang.name}).`,
-        icon: '🏅',
-        tier: unit.stage === 'advanced' ? 'diamond' : unit.stage === 'intermediate' ? 'gold' : 'silver',
-        bonusXP: 50,
-      };
-      if (!existingIds.has(b.id)) {
-        catalog.push({
-          ...b,
-          category: 'unit',
-          conditionType: 'unit_complete',
-          conditionLanguageId: lang.id,
-          conditionUnitId: unit.id,
-        });
-        existingIds.add(b.id);
-      }
-    }
+  const seen = new Set();
+  const catalog = [];
+  for (const b of storedBadges) {
+    if (!b || isUnitBadge(b) || seen.has(b.id)) continue;
+    seen.add(b.id);
+    catalog.push(b);
   }
-
   return catalog;
 }
 

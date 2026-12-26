@@ -102,18 +102,17 @@ describe('CODEQUEST 2.0 — Dynamic Multi-Unit, Unlimited-Level Curriculum & Mig
     expect(cLevels).toHaveLength(36);
     expect(isLanguageCompleteCurriculumPublished('c')).toBe(true);
 
-    // Other language tracks have published Core Beginner -> Intermediate -> Advanced units PLUS optional draft specialization units,
-    // so they MUST NOT falsely report 100% specialization completion while draft units exist!
+    // ALL 6 language tracks now have complete Beginner -> Intermediate -> Advanced published curricula (ZERO draft units!)
     for (const id of ['cpp', 'python', 'javascript', 'java', 'html-css']) {
-      expect(isLanguageCompleteCurriculumPublished(id), `${id} should not claim full completion while draft units exist`).toBe(false);
+      expect(isLanguageCompleteCurriculumPublished(id), `${id} should now be fully published`).toBe(true);
       const stages = new Set(getPublishedLevelsForLanguage(id).map((l) => l.stage));
       expect(stages.has('beginner'), `${id} missing beginner stage`).toBe(true);
       expect(stages.has('intermediate'), `${id} missing intermediate stage`).toBe(true);
       expect(stages.has('advanced'), `${id} missing advanced stage`).toBe(true);
     }
 
-    expect(totalPublishedLevels).toBe(56);
-    expect(totalQuestions).toBeGreaterThanOrEqual(560);
+    expect(totalPublishedLevels).toBe(76);
+    expect(totalQuestions).toBeGreaterThanOrEqual(760);
   });
 
   it('progresses sequentially through ALL 9 C units (36 levels) unlocking every-10-level, unit, advanced, and final mastery badges', async () => {
@@ -179,9 +178,9 @@ describe('CODEQUEST 2.0 — Dynamic Multi-Unit, Unlimited-Level Curriculum & Mig
     expect(unlockedIds.has('logic_master')).toBe(true);
     expect(unlockedIds.has('loop_champion')).toBe(true);
 
-    // All 9 C Unit completion badges
+    // Unit completion badges are removed (unit XP bonus + course mastery + 10-level milestones stay active!)
     for (let u = 1; u <= 9; u += 1) {
-      expect(unlockedIds.has(`badge_c_unit_0${u}`), `Missing badge_c_unit_0${u}`).toBe(true);
+      expect(unlockedIds.has(`badge_c_unit_0${u}`), `Unexpected legacy unit badge badge_c_unit_0${u}`).toBe(false);
     }
 
     // Special Advanced Topic Badges + Complete C Language Grandmaster
