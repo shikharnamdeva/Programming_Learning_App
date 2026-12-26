@@ -8,6 +8,7 @@ import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import LearningPathPage from './pages/LearningPathPage';
 import LessonPage from './pages/LessonPage';
+import AchievementsPage from './pages/AchievementsPage';
 
 export default function App() {
   const { user, toasts, dismissToast } = useAuth();
@@ -38,6 +39,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <LessonPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/achievements"
+          element={
+            <ProtectedRoute>
+              <AchievementsPage />
             </ProtectedRoute>
           }
         />
