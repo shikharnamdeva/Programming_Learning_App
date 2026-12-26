@@ -12,6 +12,7 @@ import AchievementsPage from './pages/AchievementsPage';
 import LeaderboardPage from './pages/LeaderboardPage';
 import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
+import CodingPlaygroundPage from './pages/CodingPlaygroundPage';
 
 export default function App() {
   const { user, toasts, dismissToast } = useAuth();
@@ -42,6 +43,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <LessonPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/playground"
+          element={
+            <ProtectedRoute>
+              <CodingPlaygroundPage />
             </ProtectedRoute>
           }
         />
