@@ -1,0 +1,65 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
+
+const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+
+const firebaseConfig = {
+  apiKey: env.VITE_FIREBASE_API_KEY || '',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: env.VITE_FIREBASE_APP_ID || '',
+};
+
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey &&
+    firebaseConfig.projectId &&
+    firebaseConfig.apiKey !== 'your_api_key_here'
+);
+
+export const useFirebaseEmulators = String(env.VITE_USE_FIREBASE_EMULATORS).toLowerCase() === 'true';
+
+let firebaseApp = null;
+let firebaseAuth = null;
+let firebaseDb = null;
+let firebaseFunctions = null;
+let googleProvider = null;
+let emulatorsConnected = false;
+
+if (isFirebaseConfigured) {
+  try {
+    firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    firebaseAuth = getAuth(firebaseApp);
+    firebaseDb = getFirestore(firebaseApp);
+    firebaseFunctions = getFunctions(firebaseApp);
+    googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+    if (useFirebaseEmulators && !emulatorsConnected) {
+      connectAuthEmulator(firebaseAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      connectFirestoreEmulator(firebaseDb, '127.0.0.1', 8080);
+      connectFunctionsEmulator(firebaseFunctions, '127.0.0.1', 5001);
+      emulatorsConnected = true;
+    }
+  } catch (err) {
+    console.error('[CODEQUEST] Firebase initialization error:', err);
+  }
+}
+
+export { firebaseApp, firebaseAuth, firebaseDb, firebaseFunctions, googleProvider };
+
+export function getFirebaseSetupStatus() {
+  return {
+    configured: isFirebaseConfigured,
+    emulators: useFirebaseEmulators,
+    projectId: firebaseConfig.projectId || null,
+    modeLabel: isFirebaseConfigured
+      ? useFirebaseEmulators
+        ? 'Firebase Emulator Suite'
+        : `Firebase Cloud (${firebaseConfig.projectId})`
+      : 'Local Persistent Sandbox (Firebase .env Not Configured)',
+  };
+}

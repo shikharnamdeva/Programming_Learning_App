@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+functions/node_modules/
+
+# Build output
+dist/
+dist-ssr/
+*.local
+
+# Environment & Secrets (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+functions/.env
+functions/.env.*
+!functions/.env.example
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+
+# Firebase & Vercel caches
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.vercel/
+
+# Editor & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
