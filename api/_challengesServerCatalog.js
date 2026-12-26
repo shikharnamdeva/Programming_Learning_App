@@ -131,4 +131,101 @@ export const SERVER_CHALLENGE_SUITES = Object.freeze({
       expectedOutput: '25\n25',
     },
   ],
+
+  // Multi-Language Coding Challenges & Practical Projects (Python, C++, JavaScript, Java)
+  py_challenge_01: [
+    { id: 'pub_1', hidden: false, input: '1 2 3 4 5 6', expectedOutput: '56' },
+    { id: 'hid_1', hidden: true, input: '1 3 5', expectedOutput: '0' },
+    { id: 'hid_2', hidden: true, input: '-2 4 3', expectedOutput: '20' },
+  ],
+  py_challenge_02: [
+    { id: 'pub_1', hidden: false, input: '42 // 0', expectedOutput: 'ERR_DIV_ZERO' },
+    { id: 'pub_2', hidden: false, input: '15 * 4', expectedOutput: '60' },
+    { id: 'hid_1', hidden: true, input: '19 // 5', expectedOutput: '3' },
+  ],
+  py_challenge_03: [
+    {
+      id: 'pub_1',
+      hidden: false,
+      input: '[{"name":"ria","xp":240},{"name":"arjun","xp":240},{"name":"dev","xp":180}]',
+      expectedOutput: 'arjun',
+    },
+    {
+      id: 'hid_1',
+      hidden: true,
+      input: '[{"name":"zoya","xp":500},{"name":"aman","xp":490}]',
+      expectedOutput: 'zoya',
+    },
+  ],
+  cpp_challenge_01: [
+    { id: 'pub_1', hidden: false, input: '100 3\n50 -200 -30', expectedOutput: '120' },
+    { id: 'hid_1', hidden: true, input: '0 2\n-10 75', expectedOutput: '75' },
+  ],
+  cpp_challenge_02: [
+    { id: 'pub_1', hidden: false, input: '5 2\n10 50 30 40 20', expectedOutput: '40' },
+    { id: 'hid_1', hidden: true, input: '4 1\n-5 -2 -9 -1', expectedOutput: '-1' },
+  ],
+  cpp_challenge_03: [
+    { id: 'pub_1', hidden: false, input: '5 10 30\n25 10 40 5 18', expectedOutput: '53' },
+    { id: 'hid_1', hidden: true, input: '4 1 100\n10 20 30 40', expectedOutput: '100' },
+  ],
+  js_challenge_01: [
+    { id: 'pub_1', hidden: false, input: '[5, null, 10, 25, null, 8]', expectedOutput: '35' },
+    { id: 'hid_1', hidden: true, input: '[null, 0, 12, 18]', expectedOutput: '30' },
+  ],
+  js_challenge_02: [
+    { id: 'pub_1', hidden: false, input: '{"username":"code_ninja","email":"ninja@codequest.dev"}', expectedOutput: 'VALID' },
+    { id: 'hid_1', hidden: true, input: '{"username":"<script>","email":"bad"}', expectedOutput: 'INVALID' },
+  ],
+  js_challenge_03: [
+    {
+      id: 'pub_1',
+      hidden: false,
+      input: '[{"endpoint":"/a","ms":120,"ok":true},{"endpoint":"/b","ms":500,"ok":false},{"endpoint":"/c","ms":180,"ok":true}]',
+      expectedOutput: '2:150',
+    },
+    { id: 'hid_1', hidden: true, input: '[{"endpoint":"/x","ms":90,"ok":false}]', expectedOutput: '0:0' },
+  ],
+  java_challenge_01: [
+    { id: 'pub_1', hidden: false, input: '3\nkiran 150\nananya 320\nrohan 210', expectedOutput: 'ananya:320' },
+    { id: 'hid_1', hidden: true, input: '2\ndev 90\nmeera 95', expectedOutput: 'meera:95' },
+  ],
+  java_challenge_02: [
+    { id: 'pub_1', hidden: false, input: 'Java JVM java Streams jvm collections', expectedOutput: '4' },
+    { id: 'hid_1', hidden: true, input: 'One ONE one', expectedOutput: '1' },
+  ],
+  java_challenge_03: [
+    { id: 'pub_1', hidden: false, input: '5\n20 50 40 75 10', expectedOutput: '250' },
+    { id: 'hid_1', hidden: true, input: '3\n10 20 49', expectedOutput: '0' },
+  ],
+
+  // Weekly Coding Tournament Server-Only Test Suites (Public + Hidden Cases for Partial Scoring)
+  tourn_code_py_subarray: [
+    { id: 'pub_1', hidden: false, input: '5\n-2 1 -3 4 -1', expectedOutput: '4' },
+    { id: 'pub_2', hidden: false, input: '4\n1 2 3 4', expectedOutput: '10' },
+    { id: 'hid_1', hidden: true, input: '3\n-8 -3 -5', expectedOutput: '-3' },
+    { id: 'hid_2', hidden: true, input: '9\n-2 1 -3 4 -1 2 1 -5 4', expectedOutput: '6' },
+  ],
+  tourn_code_c_even_fib: [
+    { id: 'pub_1', hidden: false, input: '10', expectedOutput: '10' },
+    { id: 'pub_2', hidden: false, input: '40', expectedOutput: '44' },
+    { id: 'hid_1', hidden: true, input: '2', expectedOutput: '2' },
+    { id: 'hid_2', hidden: true, input: '100', expectedOutput: '44' },
+  ],
+  tourn_code_cpp_twosum: [
+    { id: 'pub_1', hidden: false, input: '4 9\n2 7 11 15', expectedOutput: 'YES' },
+    { id: 'pub_2', hidden: false, input: '3 10\n1 2 3', expectedOutput: 'NO' },
+    { id: 'hid_1', hidden: true, input: '4 6\n3 1 4 3', expectedOutput: 'YES' },
+    { id: 'hid_2', hidden: true, input: '2 0\n-5 5', expectedOutput: 'YES' },
+  ],
+  tourn_code_java_brackets: [
+    { id: 'pub_1', hidden: false, input: '{[()]}', expectedOutput: 'VALID' },
+    { id: 'pub_2', hidden: false, input: '([)]', expectedOutput: 'INVALID' },
+    { id: 'hid_1', hidden: true, input: '((()))[]{}', expectedOutput: 'VALID' },
+    { id: 'hid_2', hidden: true, input: '(((', expectedOutput: 'INVALID' },
+  ],
+  tourn_code_js_uniq_sort: [
+    { id: 'pub_1', hidden: false, input: '[10, 2, 10, 30, 2]', expectedOutput: '2,10,30' },
+    { id: 'hid_1', hidden: true, input: '[-5, 0, -5, -1]', expectedOutput: '-5,-1,0' },
+  ],
 });

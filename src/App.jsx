@@ -10,6 +10,9 @@ import DashboardPage from './pages/DashboardPage';
 // Lazy-loaded feature routes for fast initial bundle delivery (Section 18)
 const LearningPathPage = lazy(() => import('./pages/LearningPathPage'));
 const LessonPage = lazy(() => import('./pages/LessonPage'));
+const TournamentsPage = lazy(() => import('./pages/TournamentsPage'));
+const TournamentExamPage = lazy(() => import('./pages/TournamentExamPage'));
+const TournamentResultsPage = lazy(() => import('./pages/TournamentResultsPage'));
 const CodingPlaygroundPage = lazy(() => import('./pages/CodingPlaygroundPage'));
 const AchievementsPage = lazy(() => import('./pages/AchievementsPage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
@@ -59,6 +62,30 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <LessonPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tournaments"
+            element={
+              <ProtectedRoute>
+                <TournamentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tournaments/:tournamentId/exam"
+            element={
+              <ProtectedRoute>
+                <TournamentExamPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tournaments/:tournamentId/results"
+            element={
+              <ProtectedRoute>
+                <TournamentResultsPage />
               </ProtectedRoute>
             }
           />

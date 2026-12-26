@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, ProgressBar, StatCard } from '../components/ui/DesignSystem';
+import { AnimatedNumber, MotionSection } from '../components/ui/MotionPrimitives';
 import { ProfileAvatar } from '../components/avatar/ProfileAvatar';
 import { getLeagueForXP } from '../lib/constants';
 import { getRecentISTDateKeys } from '../lib/timezone';
@@ -82,6 +83,7 @@ export default function ProfilePage() {
     <AppShell>
       <div className="space-y-6">
         {/* Profile Header Card */}
+        <MotionSection group={0} mode="scale">
         <Card glow className="p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
             <ProfileAvatar profile={user} size="xl" shape="circle" ring eager />
@@ -110,13 +112,18 @@ export default function ProfilePage() {
             </Button>
           </Link>
         </Card>
+        </MotionSection>
 
         {/* Stats Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <MotionSection group={1} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <StatCard
             icon={Sparkles}
             label="Lifetime Verified XP"
-            value={`${user?.totalXP || 0} XP`}
+            value={
+              <span>
+                <AnimatedNumber value={user?.totalXP || 0} /> XP
+              </span>
+            }
             subtext={`This week (IST): ${weeklyRank?.xp || 0} XP`}
             tone="purple"
           />
@@ -141,7 +148,7 @@ export default function ProfilePage() {
             subtext={`${completedLevels.length} total levels • ${activeAnalytics.completedLevelsCount}/${activeAnalytics.publishedLevelsCount} ${activeLang.shortName}`}
             tone="emerald"
           />
-        </div>
+        </MotionSection>
 
         {/* Independent Progress Across Languages */}
         <Card className="space-y-4">

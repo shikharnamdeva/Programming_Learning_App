@@ -25,6 +25,8 @@ function getCorrectAnswer(q) {
     case 'predict_output':
     case 'find_error':
       return q.correctIndex;
+    case 'multiple_select':
+      return [...q.correctIndices];
     case 'true_false':
       return q.correctBoolean;
     case 'fill_blank':
@@ -100,13 +102,18 @@ describe('CODEQUEST 2.0 — Dynamic Multi-Unit, Unlimited-Level Curriculum & Mig
     expect(cLevels).toHaveLength(36);
     expect(isLanguageCompleteCurriculumPublished('c')).toBe(true);
 
-    // Other language tracks have draft expansion units, so they MUST NOT falsely report complete coverage!
+    // Other language tracks have published Core Beginner -> Intermediate -> Advanced units PLUS optional draft specialization units,
+    // so they MUST NOT falsely report 100% specialization completion while draft units exist!
     for (const id of ['cpp', 'python', 'javascript', 'java', 'html-css']) {
       expect(isLanguageCompleteCurriculumPublished(id), `${id} should not claim full completion while draft units exist`).toBe(false);
+      const stages = new Set(getPublishedLevelsForLanguage(id).map((l) => l.stage));
+      expect(stages.has('beginner'), `${id} missing beginner stage`).toBe(true);
+      expect(stages.has('intermediate'), `${id} missing intermediate stage`).toBe(true);
+      expect(stages.has('advanced'), `${id} missing advanced stage`).toBe(true);
     }
 
-    expect(totalPublishedLevels).toBe(41);
-    expect(totalQuestions).toBeGreaterThanOrEqual(410);
+    expect(totalPublishedLevels).toBe(56);
+    expect(totalQuestions).toBeGreaterThanOrEqual(560);
   });
 
   it('progresses sequentially through ALL 9 C units (36 levels) unlocking every-10-level, unit, advanced, and final mastery badges', async () => {

@@ -2,12 +2,13 @@
  * Dynamic Multi-Unit, Unlimited-Level Curriculum Registry
  *
  * Supports:
- * - Multiple languages with independent syllabi (never copied)
- * - Unlimited units and unlimited levels per language
- * - Published vs. Draft unit/level filtering
+ * - Multiple languages with independent syllabi across Beginner, Intermediate & Advanced
+ * - Core curriculum vs Optional Specialization unit classification
+ * - Rich 12-part lesson structure + live-verified YouTube lectures + topic search fallbacks
+ * - Multi-language Coding Challenges, Practical Projects & Debugging Lab scenarios
  * - Dynamic computation of global sequential order, Beginner/Intermediate/Advanced progress,
- *   unit-wise completion, and full-course mastery status
- * - Seamless merging of Admin-authored custom languages, units, levels, and questions
+ *   estimated learning minutes, unit assessment status, and full-course mastery status
+ * - Seamless merging of Admin-authored custom languages, units, levels, videos, and questions
  */
 
 import { INITIAL_LANGUAGES } from '../languages';
@@ -23,9 +24,24 @@ import { C_UNIT_08_DEF, C_UNIT_08_LEVELS } from './c/unit08_data_structures';
 import { C_UNIT_09_DEF, C_UNIT_09_LEVELS } from './c/unit09_algorithms_projects';
 import { ALL_C_CODING_CHALLENGES } from './c/c_coding_challenges';
 import { MULTI_LANGUAGE_UNITS, MULTI_LANGUAGE_LEVELS } from './tracks/multiLanguageTracks';
+import { PYTHON_EXPANDED_LEVELS } from './tracks/pythonExpanded';
+import { CPP_EXPANDED_LEVELS } from './tracks/cppExpanded';
+import { JAVASCRIPT_EXPANDED_LEVELS } from './tracks/javascriptExpanded';
+import { JAVA_EXPANDED_LEVELS } from './tracks/javaExpanded';
+import { WEB_EXPANDED_LEVELS } from './tracks/webExpanded';
+import { enrichPublishedLesson } from './lessonEnrichment';
+import {
+  MULTI_LANG_CODING_CHALLENGES,
+  DEBUGGING_LAB_SCENARIOS,
+} from './multiLangProjectsAndLabs';
 
 // Export C_UNIT_01 alias for any legacy callers
 export const C_UNIT_01 = C_UNIT_01_DEF;
+
+const ALL_CODING_CHALLENGES = [
+  ...ALL_C_CODING_CHALLENGES.map((c) => ({ ...c, languageId: c.languageId || 'c', category: c.category || 'challenge' })),
+  ...MULTI_LANG_CODING_CHALLENGES,
+];
 
 const BUILTIN_UNITS_BY_LANG = {
   c: [
@@ -54,7 +70,11 @@ const BUILTIN_LEVELS_BY_LANG = {
     ...C_UNIT_08_LEVELS,
     ...C_UNIT_09_LEVELS,
   ],
-  ...MULTI_LANGUAGE_LEVELS,
+  cpp: [...(MULTI_LANGUAGE_LEVELS.cpp || []), ...CPP_EXPANDED_LEVELS],
+  python: [...(MULTI_LANGUAGE_LEVELS.python || []), ...PYTHON_EXPANDED_LEVELS],
+  javascript: [...(MULTI_LANGUAGE_LEVELS.javascript || []), ...JAVASCRIPT_EXPANDED_LEVELS],
+  java: [...(MULTI_LANGUAGE_LEVELS.java || []), ...JAVA_EXPANDED_LEVELS],
+  'html-css': [...(MULTI_LANGUAGE_LEVELS['html-css'] || []), ...WEB_EXPANDED_LEVELS],
 };
 
 // Optional hook injected by backendService to merge dynamic Admin additions without circular init issues
@@ -63,6 +83,9 @@ let dynamicAdditionsGetter = () => ({
   customUnits: [],
   customLevels: [],
   customQuestions: [],
+  customVideos: [],
+  unitStatusOverrides: {},
+  levelStatusOverrides: {},
   badges: INITIAL_BADGES,
 });
 
@@ -76,10 +99,16 @@ export function registerDynamicAdditionsGetter(fn) {
  * Returns all units for a language ordered by `unit.order`.
  */
 export function getUnitsForLanguage(languageId = 'c', { includeDrafts = false } = {}) {
-  const { customUnits = [] } = dynamicAdditionsGetter();
+  const { customUnits = [], unitStatusOverrides = {} } = dynamicAdditionsGetter();
   const base = BUILTIN_UNITS_BY_LANG[languageId] || [];
   const extra = customUnits.filter((u) => u.languageId === languageId);
-  const merged = [...base, ...extra].sort((a, b) => Number(a.order) - Number(b.order));
+  const merged = [...base, ...extra]
+    .map((u) => ({
+      ...u,
+      trackCategory: u.trackCategory || 'core',
+      status: unitStatusOverrides[u.id] || u.status || 'published',
+    }))
+    .sort((a, b) => Number(a.order) - Number(b.order));
 
   return includeDrafts
     ? merged
@@ -88,20 +117,30 @@ export function getUnitsForLanguage(languageId = 'c', { includeDrafts = false } 
 
 /**
  * Returns all published levels for a language in sequential course order (`order: 1..N`),
- * merging any Admin-created custom levels and custom questions dynamically.
+ * enriched with 12-part lesson sections, verified YouTube videos, and dynamic Admin additions.
  */
 export function getPublishedLevelsForLanguage(languageId = 'c', { includeDrafts = false } = {}) {
-  const { customLevels = [], customQuestions = [] } = dynamicAdditionsGetter();
+  const {
+    customLevels = [],
+    customQuestions = [],
+    customVideos = [],
+    levelStatusOverrides = {},
+  } = dynamicAdditionsGetter();
   const units = getUnitsForLanguage(languageId, { includeDrafts });
   const unitMap = new Map(units.map((u) => [u.id, u]));
 
   const baseLevels = BUILTIN_LEVELS_BY_LANG[languageId] || [];
   const extraLevels = customLevels.filter((l) => l.languageId === languageId);
-  const rawLevels = [...baseLevels, ...extraLevels].filter((lvl) => {
-    if (!unitMap.has(lvl.unitId)) return false;
-    const lvlStatus = lvl.status || 'published';
-    return includeDrafts ? true : lvlStatus === 'published';
-  });
+  const rawLevels = [...baseLevels, ...extraLevels]
+    .map((lvl) => ({
+      ...lvl,
+      status: levelStatusOverrides[lvl.id] || lvl.status || 'published',
+    }))
+    .filter((lvl) => {
+      if (!unitMap.has(lvl.unitId)) return false;
+      const lvlStatus = lvl.status || 'published';
+      return includeDrafts ? true : lvlStatus === 'published';
+    });
 
   // Sort deterministically by (unit.order, level.unitOrder ?? level.order)
   rawLevels.sort((a, b) => {
@@ -115,24 +154,24 @@ export function getPublishedLevelsForLanguage(languageId = 'c', { includeDrafts 
     return oa - ob;
   });
 
-  // Assign dynamic sequential `order` (1..N across the entire language course) and merge custom questions
+  // Assign dynamic sequential `order` (1..N across the entire language course) and enrich 12-part lesson sections
   return rawLevels.map((lvl, idx) => {
     const unit = unitMap.get(lvl.unitId);
     const extraQs = customQuestions.filter((q) => q.levelId === lvl.id);
-    return {
+    const mergedLevel = {
       ...lvl,
       stage: lvl.stage || unit?.stage || 'beginner',
       unitTitle: unit?.title || '',
       unitOrderIndex: unit?.order || 1,
-      order: idx + 1, // Dynamic global course level number (1..N — NEVER capped at 10!)
+      order: idx + 1,
       questions: extraQs.length > 0 ? [...lvl.questions, ...extraQs] : lvl.questions,
     };
+    return enrichPublishedLesson(mergedLevel, customVideos);
   });
 }
 
 /**
  * Returns ordered levels belonging to a specific unit (with their global sequential `order` preserved).
- * Backward-compatible: if `unitId` is omitted, returns all published levels for `languageId`.
  */
 export function getLevelsForUnit(languageId = 'c', unitId = null, options = {}) {
   const allLangLevels = getPublishedLevelsForLanguage(languageId, options);
@@ -149,8 +188,8 @@ export function getLevelById(languageId = 'c', levelId, options = {}) {
 }
 
 /**
- * Checks whether a language's complete Beginner -> Intermediate -> Advanced syllabus is fully published
- * (i.e. zero draft units, has published levels across Beginner, Intermediate, and Advanced).
+ * Checks whether a language's ENTIRE syllabus (including optional specialization units) is 100% published.
+ * Never returns true when draft specialization units remain in authoring!
  */
 export function isLanguageCompleteCurriculumPublished(languageId = 'c') {
   const allUnits = getUnitsForLanguage(languageId, { includeDrafts: true });
@@ -164,7 +203,16 @@ export function isLanguageCompleteCurriculumPublished(languageId = 'c') {
 }
 
 /**
- * Returns all languages enriched with LIVE dynamic counts of units, levels, exercises, and coverage status.
+ * Checks whether a language has published units across all three core tiers (Beginner, Intermediate & Advanced).
+ */
+export function hasAllCoreStagesPublished(languageId = 'c') {
+  const publishedLevels = getPublishedLevelsForLanguage(languageId);
+  const stages = new Set(publishedLevels.map((l) => l.stage));
+  return stages.has('beginner') && stages.has('intermediate') && stages.has('advanced');
+}
+
+/**
+ * Returns all languages enriched with LIVE dynamic counts of units, levels, estimated minutes, exercises, and coverage status.
  */
 export function getAllLanguages() {
   const { customLanguages = [] } = dynamicAdditionsGetter();
@@ -179,8 +227,13 @@ export function getAllLanguages() {
       (sum, l) => sum + (l.questions?.length || 0),
       0
     );
-    const challengesCount = lang.id === 'c' ? ALL_C_CODING_CHALLENGES.length : 0;
+    const totalEstimatedMinutes = publishedLevels.reduce(
+      (sum, l) => sum + (Number(l.estimatedMinutes) || 15),
+      0
+    );
+    const challengesCount = ALL_CODING_CHALLENGES.filter((c) => c.languageId === lang.id).length;
     const completePublished = isLanguageCompleteCurriculumPublished(lang.id);
+    const coreStagesLive = hasAllCoreStagesPublished(lang.id);
 
     return {
       ...lang,
@@ -189,12 +242,17 @@ export function getAllLanguages() {
       unitsCount: publishedUnits.length,
       draftUnitsCount: draftUnits,
       levelsCount: publishedLevels.length,
+      estimatedMinutes: totalEstimatedMinutes,
+      challengesCount,
       exercisesCount: interactiveCount + challengesCount,
       isCompleteCurriculumPublished: completePublished,
+      hasCoreBeginnerToAdvancedLive: coreStagesLive,
       coverageLabel: completePublished
-        ? `Complete Track Live (${publishedUnits.length} Units • ${publishedLevels.length} Levels)`
+        ? `Complete Track Live (${publishedUnits.length} Units • ${publishedLevels.length} Lessons)`
+        : coreStagesLive
+        ? `Core Beginner → Advanced Live (${publishedUnits.length} Units • ${publishedLevels.length} Lessons • ${draftUnits} Optional Specialization${draftUnits === 1 ? '' : 's'} in Draft)`
         : publishedLevels.length > 0
-        ? `Foundation Live (${publishedLevels.length} Level${publishedLevels.length === 1 ? '' : 's'} Published • ${draftUnits} Expansion Units in Draft)`
+        ? `Foundation Live (${publishedLevels.length} Lesson${publishedLevels.length === 1 ? '' : 's'} Published • ${draftUnits} Units in Draft)`
         : 'Curriculum in Draft',
     };
   });
@@ -208,7 +266,6 @@ export function getCompleteBadgeCatalog() {
   const catalog = [...storedBadges];
   const existingIds = new Set(catalog.map((b) => b.id));
 
-  // Dynamically append Unit Completion Badges from every published unit across all languages
   const langs = getAllLanguages();
   for (const lang of langs) {
     const pubUnits = getUnitsForLanguage(lang.id, { includeDrafts: false });
@@ -238,11 +295,7 @@ export function getCompleteBadgeCatalog() {
 }
 
 /**
- * Computes comprehensive dynamic progress analytics for a learner in a selected language:
- * - Total units, published levels, completed/available/locked counts, overall %
- * - Beginner / Intermediate / Advanced stage breakdowns
- * - Unit-wise progress & unlock states
- * - Recommended next lesson
+ * Computes comprehensive dynamic progress analytics for a learner in a selected language.
  */
 export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {}, uid = '') {
   const allUnits = getUnitsForLanguage(languageId, { includeDrafts: true });
@@ -250,20 +303,23 @@ export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {},
   const draftUnits = allUnits.filter((u) => (u.status || 'published') !== 'published');
   const publishedLevels = getPublishedLevelsForLanguage(languageId);
 
-  const isCompleted = (lvl) =>
-    progressMap[`${uid}_${languageId}_${lvl.id}`]?.status === 'completed';
+  const getProg = (lvl) => progressMap[`${uid}_${languageId}_${lvl.id}`] || null;
+  const isCompleted = (lvl) => getProg(lvl)?.status === 'completed';
 
   const isUnlocked = (lvl, idx) => {
     if (idx === 0 || lvl.order <= 1) return true;
-    if (isCompleted(lvl)) return true; // Preserve access to previously completed levels after migrations
+    if (isCompleted(lvl)) return true;
     const prev = publishedLevels[idx - 1];
     return prev ? isCompleted(prev) : true;
   };
 
   let completedLevelsCount = 0;
+  let startedLevelsCount = 0;
   let availableLevelsCount = 0;
   let lockedLevelsCount = 0;
   let currentLevel = null;
+  let lastUnfinishedLevel = null;
+  let lastUnfinishedTs = -1;
 
   const stageStats = {
     beginner: { stage: 'beginner', label: 'Beginner', total: 0, completed: 0, percentage: 0 },
@@ -275,8 +331,20 @@ export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {},
     const st = stageStats[lvl.stage] ? lvl.stage : 'beginner';
     stageStats[st].total += 1;
 
-    const done = isCompleted(lvl);
+    const prog = getProg(lvl);
+    const done = prog?.status === 'completed';
     const unlocked = isUnlocked(lvl, idx);
+
+    if (prog) {
+      startedLevelsCount += 1;
+      if (!done) {
+        const ts = Number(prog.updatedAt || prog.lastVisitedAt || 0);
+        if (ts >= lastUnfinishedTs) {
+          lastUnfinishedTs = ts;
+          lastUnfinishedLevel = lvl;
+        }
+      }
+    }
 
     if (done) {
       completedLevelsCount += 1;
@@ -297,6 +365,8 @@ export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {},
     currentLevel = publishedLevels[publishedLevels.length - 1];
   }
 
+  const continueLearningLevel = lastUnfinishedLevel || currentLevel;
+
   const unitBreakdown = publishedUnits.map((unit) => {
     const uLevels = publishedLevels.filter((l) => l.unitId === unit.id);
     const uCompleted = uLevels.filter((l) => isCompleted(l)).length;
@@ -305,17 +375,41 @@ export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {},
       uLevels.length > 0 ? isUnlocked(uLevels[0], firstLevelIdx) || uCompleted > 0 : false;
     const unitCompleted = uLevels.length > 0 && uCompleted === uLevels.length;
 
+    const estimatedMinutes = uLevels.reduce(
+      (sum, l) => sum + (Number(l.estimatedMinutes) || 15),
+      0
+    );
+    const unitObjectives =
+      Array.isArray(unit.objectives) && unit.objectives.length > 0
+        ? unit.objectives
+        : uLevels.flatMap((l) => (l.objectives || []).slice(0, 1)).slice(0, 4);
+
+    const assessmentLevel =
+      uLevels.find((l) => l.isUnitAssessment || l.isBoss) || uLevels[uLevels.length - 1] || null;
+    const assessmentProg = assessmentLevel ? getProg(assessmentLevel) : null;
+    const assessmentStatus =
+      assessmentProg?.status === 'completed'
+        ? 'passed'
+        : assessmentProg?.status === 'in_progress'
+        ? 'attempted'
+        : 'pending';
+
     return {
       unit,
       levels: uLevels,
       totalLevels: uLevels.length,
       completedLevels: uCompleted,
+      estimatedMinutes,
+      objectives: unitObjectives,
+      assessmentLevel,
+      assessmentStatus,
       percentage: uLevels.length > 0 ? Math.round((uCompleted / uLevels.length) * 100) : 0,
       isUnlocked: unitUnlocked,
       isCompleted: unitCompleted,
     };
   });
 
+  const completedUnitsCount = unitBreakdown.filter((u) => u.isCompleted).length;
   const totalPublished = publishedLevels.length;
   const completionPercentage =
     totalPublished > 0 ? Math.round((completedLevelsCount / totalPublished) * 100) : 0;
@@ -327,15 +421,18 @@ export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {},
     languageId,
     totalSyllabusUnits: allUnits.length,
     publishedUnitsCount: publishedUnits.length,
+    completedUnitsCount,
     draftUnitsCount: draftUnits.length,
     draftUnits,
     publishedLevels,
     publishedLevelsCount: totalPublished,
+    startedLevelsCount,
     completedLevelsCount,
     availableLevelsCount,
     lockedLevelsCount,
     completionPercentage,
     currentLevel,
+    continueLearningLevel,
     stageStats,
     unitBreakdown,
     isCompleteCurriculumPublished: fullCurriculumPublished,
@@ -343,14 +440,19 @@ export function getLanguageProgressAnalytics(languageId = 'c', progressMap = {},
   };
 }
 
-export function getCodingChallengesForLanguage(languageId = 'c') {
-  if (languageId === 'c') return ALL_C_CODING_CHALLENGES;
-  return [];
+export function getCodingChallengesForLanguage(languageId = null) {
+  if (!languageId) return ALL_CODING_CHALLENGES;
+  return ALL_CODING_CHALLENGES.filter((c) => (c.languageId || 'c') === languageId);
 }
 
 export function getCodingChallengeById(challengeId) {
   return (
-    ALL_C_CODING_CHALLENGES.find((c) => c.id === challengeId) ||
-    ALL_C_CODING_CHALLENGES[0]
+    ALL_CODING_CHALLENGES.find((c) => c.id === challengeId) ||
+    ALL_CODING_CHALLENGES[0]
   );
+}
+
+export function getDebuggingLabsForLanguage(languageId = null) {
+  if (!languageId || languageId === 'all') return DEBUGGING_LAB_SCENARIOS;
+  return DEBUGGING_LAB_SCENARIOS.filter((d) => d.languageId === languageId);
 }

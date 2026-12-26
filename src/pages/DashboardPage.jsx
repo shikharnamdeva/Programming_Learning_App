@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, ProgressBar, StatCard } from '../components/ui/DesignSystem';
+import { AnimatedNumber, MotionSection } from '../components/ui/MotionPrimitives';
 import { ProfileAvatar } from '../components/avatar/ProfileAvatar';
 import { DAILY_MISSIONS_CATALOG, getLeagueForXP } from '../lib/constants';
 import { getRecentISTDateKeys, getISTDateKey } from '../lib/timezone';
@@ -48,7 +49,14 @@ export default function DashboardPage() {
   const completedMissionsToday = new Set(snapshot?.completedMissionsToday || []);
 
   const analytics = getLanguageProgressAnalytics(activeLang.id, progressMap, user?.uid);
-  const recommendedLevel = analytics.currentLevel;
+  const lastVisitedInActiveLang =
+    snapshot?.learningTelemetry?.lastVisitedLesson?.languageId === activeLang.id
+      ? analytics.publishedLevels.find(
+          (l) => l.id === snapshot.learningTelemetry.lastVisitedLesson.levelId
+        )
+      : null;
+  const recommendedLevel =
+    lastVisitedInActiveLang || analytics.continueLearningLevel || analytics.currentLevel;
 
   useEffect(() => {
     let mounted = true;
@@ -87,7 +95,8 @@ export default function DashboardPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* Welcome & Continue Learning Hero Banner */}
+        {/* Welcome & Continue Learning Hero Banner (Coordinated Scale Group 0) */}
+        <MotionSection group={0} mode="scale">
         <Card glow className="p-6 sm:p-8 bg-gradient-to-br from-white via-purple-50/40 to-cyan-50/40 dark:from-navy-900 dark:via-navy-900 dark:to-indigo-950/60 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2.5">
@@ -126,6 +135,11 @@ export default function DashboardPage() {
                   </Button>
                 </Link>
               )}
+              <Link to="/tournaments">
+                <Button variant="outline" size="lg" icon={Trophy}>
+                  Weekly Arena
+                </Button>
+              </Link>
               <Link to="/playground">
                 <Button variant="secondary" size="lg" icon={Terminal}>
                   Coding Lab
@@ -144,7 +158,7 @@ export default function DashboardPage() {
                 key={lang.id}
                 type="button"
                 onClick={() => handleQuickLangChange(lang.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                className={`cq-tap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border ${
                   lang.id === activeLang.id
                     ? 'border-quest-purple bg-quest-purple/15 text-quest-purple dark:text-white'
                     : 'border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-navy-900/70 text-slate-600 dark:text-slate-400 hover:border-quest-cyan/50'
@@ -157,13 +171,18 @@ export default function DashboardPage() {
             ))}
           </div>
         </Card>
+        </MotionSection>
 
-        {/* Top 4 Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* Top 4 Stat Cards (Coordinated Parallel Group 1) */}
+        <MotionSection group={1} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <StatCard
             icon={Sparkles}
             label="Total Verified XP"
-            value={`${user?.totalXP || 0} XP`}
+            value={
+              <span>
+                <AnimatedNumber value={user?.totalXP || 0} /> XP
+              </span>
+            }
             subtext={league.name}
             tone="purple"
           />
@@ -188,10 +207,10 @@ export default function DashboardPage() {
             subtext={`${achievements.length} verified badges earned`}
             tone="emerald"
           />
-        </div>
+        </MotionSection>
 
-        {/* Middle Grid */}
-        <div className="grid lg:grid-cols-12 gap-6">
+        {/* Middle Grid (Coordinated Parallel Group 2) */}
+        <MotionSection group={2} className="grid lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-6">
             {/* Overall + Beginner / Intermediate / Advanced Progress */}
             <Card className="space-y-5">
@@ -540,7 +559,7 @@ export default function DashboardPage() {
               )}
             </Card>
           </div>
-        </div>
+        </MotionSection>
       </div>
     </AppShell>
   );

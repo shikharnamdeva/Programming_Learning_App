@@ -41,7 +41,7 @@ export function Button({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center font-medium transition-all duration-150 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus:ring-2 focus:ring-quest-purple/50 ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
+      className={`cq-tap inline-flex items-center justify-center font-medium disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus:ring-2 focus:ring-quest-purple/50 ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${className}`}
       {...rest}
     >
       {Icon && <Icon className="w-4 h-4 shrink-0" />}
@@ -50,10 +50,10 @@ export function Button({
   );
 }
 
-export function Card({ children, className = '', glow = false, ...rest }) {
+export function Card({ children, className = '', glow = false, interactive = false, ...rest }) {
   return (
     <div
-      className={`glass-card p-5 sm:p-6 ${glow ? 'ring-1 ring-quest-purple/30 shadow-glow-purple' : ''} ${className}`}
+      className={`glass-card p-5 sm:p-6 ${glow ? 'ring-1 ring-quest-purple/30 shadow-glow-purple' : ''} ${interactive ? 'cq-card-interactive' : ''} ${className}`}
       {...rest}
     >
       {children}
@@ -108,8 +108,11 @@ export function ProgressBar({ value = 0, max = 100, tone = 'purple', size = 'md'
         className={`w-full bg-slate-200 dark:bg-navy-800 rounded-full overflow-hidden ${heights[size] || heights.md}`}
       >
         <div
-          className={`h-full rounded-full bg-gradient-to-r ${tones[tone] || tones.purple} transition-all duration-300`}
-          style={{ width: `${pct}%` }}
+          className={`h-full rounded-full bg-gradient-to-r ${tones[tone] || tones.purple}`}
+          style={{
+            width: `${pct}%`,
+            transition: 'width var(--cq-duration-slow) var(--cq-ease-fluid)',
+          }}
         />
       </div>
     </div>
@@ -135,7 +138,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'max-w-lg' })
       aria-modal="true"
       aria-label={title || 'Dialog'}
     >
-      <div className={`w-full ${maxWidth} glass-card p-6 relative max-h-[90vh] overflow-y-auto shadow-2xl`}>
+      <div className={`cq-motion-scale w-full ${maxWidth} glass-card p-6 relative max-h-[90vh] overflow-y-auto shadow-2xl`}>
         <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
           <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white">{title}</h3>
           {onClose && (
@@ -194,7 +197,7 @@ export function Tabs({ tabs, activeTab, onChange, className = '' }) {
             key={tab.id}
             type="button"
             onClick={() => onChange(tab.id)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all ${
+            className={`cq-tap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold ${
               active
                 ? 'bg-gradient-to-r from-quest-purple to-indigo-600 text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -236,7 +239,7 @@ export function ToastContainer({ toasts = [], onDismiss }) {
         return (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl border backdrop-blur-md shadow-xl ${styles[t.type] || styles.info}`}
+            className={`cq-motion-enter pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl border backdrop-blur-md shadow-xl ${styles[t.type] || styles.info}`}
           >
             <Icon className="w-5 h-5 shrink-0 mt-0.5" />
             <div className="flex-1 text-sm font-medium">{t.message}</div>

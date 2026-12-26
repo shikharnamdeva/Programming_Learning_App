@@ -3,6 +3,7 @@ import { Award, Lock, CheckCircle2, Sparkles, Flame, Trophy } from 'lucide-react
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Card, Pill, ProgressBar, Tabs } from '../components/ui/DesignSystem';
+import { MotionSection } from '../components/ui/MotionPrimitives';
 import {
   getCompleteBadgeCatalog,
   getLevelsForUnit,
@@ -198,7 +199,7 @@ export default function AchievementsPage() {
           ]}
         />
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <MotionSection group={2} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredBadges.map((badge) => {
             const record = earnedMap.get(badge.id);
             const unlocked = Boolean(record);
@@ -207,8 +208,9 @@ export default function AchievementsPage() {
             return (
               <Card
                 key={badge.id}
+                interactive
                 glow={unlocked}
-                className={`flex flex-col justify-between gap-4 transition-all ${
+                className={`flex flex-col justify-between gap-4 ${
                   unlocked ? '' : 'opacity-85'
                 }`}
               >
@@ -275,7 +277,7 @@ export default function AchievementsPage() {
               </Card>
             );
           })}
-        </div>
+        </MotionSection>
       </div>
     </AppShell>
   );

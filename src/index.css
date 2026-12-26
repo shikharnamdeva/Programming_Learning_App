@@ -5,6 +5,15 @@
 @layer base {
   :root {
     color-scheme: light;
+    /* Centralized CodeQuest Motion Design System Tokens (Module 3.1) */
+    --cq-duration-fast: 160ms;
+    --cq-duration-normal: 240ms;
+    --cq-duration-slow: 340ms;
+    --cq-duration-achievement: 520ms;
+    --cq-ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+    --cq-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --cq-ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+    --cq-tap-scale: 0.97;
   }
 
   html.dark {
@@ -12,7 +21,85 @@
   }
 
   body {
-    @apply font-sans transition-colors duration-200;
+    @apply font-sans;
+    transition: background-color var(--cq-duration-normal) var(--cq-ease-standard),
+      color var(--cq-duration-normal) var(--cq-ease-standard);
+  }
+}
+
+@keyframes cqEnterUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cqEnterScale {
+  from {
+    opacity: 0;
+    transform: scale3d(0.96, 0.96, 1) translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cqAchievementPop {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.88, 0.88, 1);
+  }
+  70% {
+    opacity: 1;
+    transform: scale3d(1.03, 1.03, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes cqXpFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale3d(0.92, 0.92, 1);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) scale3d(1, 1, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale3d(0.98, 0.98, 1);
+  }
+}
+
+@keyframes cqShakeRestrained {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  75% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+@keyframes cqCorrectPulse {
+  0% {
+    transform: scale3d(0.985, 0.985, 1);
+  }
+  55% {
+    transform: scale3d(1.012, 1.012, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
   }
 }
 
@@ -31,6 +118,64 @@
 
   .bg-gradient-quest {
     @apply bg-gradient-to-r from-quest-purple to-quest-cyan;
+  }
+
+  /* Coordinated GPU-only motion utilities */
+  .cq-motion-enter {
+    animation: cqEnterUp var(--cq-duration-slow) var(--cq-ease-fluid) both;
+    animation-delay: var(--cq-delay, 0ms);
+  }
+
+  .cq-motion-scale {
+    animation: cqEnterScale var(--cq-duration-normal) var(--cq-ease-fluid) both;
+    animation-delay: var(--cq-delay, 0ms);
+  }
+
+  .cq-motion-achievement {
+    animation: cqAchievementPop var(--cq-duration-achievement) var(--cq-ease-spring) both;
+  }
+
+  .cq-tap {
+    transition: transform var(--cq-duration-fast) var(--cq-ease-spring),
+      background-color var(--cq-duration-fast) var(--cq-ease-standard),
+      border-color var(--cq-duration-fast) var(--cq-ease-standard),
+      box-shadow var(--cq-duration-normal) var(--cq-ease-fluid),
+      opacity var(--cq-duration-fast) var(--cq-ease-standard);
+  }
+
+  .cq-tap:active:not(:disabled) {
+    transform: scale3d(var(--cq-tap-scale), var(--cq-tap-scale), 1);
+  }
+
+  .cq-card-interactive {
+    transition: transform var(--cq-duration-normal) var(--cq-ease-fluid),
+      border-color var(--cq-duration-normal) var(--cq-ease-standard),
+      box-shadow var(--cq-duration-normal) var(--cq-ease-fluid);
+  }
+
+  .cq-card-interactive:hover {
+    transform: translate3d(0, -2px, 0);
+  }
+
+  .cq-card-interactive:active {
+    transform: scale3d(0.99, 0.99, 1);
+  }
+
+  .cq-xp-float {
+    animation: cqXpFloatUp 560ms var(--cq-ease-fluid) forwards;
+    pointer-events: none;
+  }
+
+  .cq-feedback-wrong {
+    animation: cqShakeRestrained var(--cq-duration-normal) var(--cq-ease-standard);
+  }
+
+  .cq-feedback-correct {
+    animation: cqCorrectPulse var(--cq-duration-normal) var(--cq-ease-spring);
+  }
+
+  .cq-expand-panel {
+    animation: cqEnterUp var(--cq-duration-normal) var(--cq-ease-fluid) both;
   }
 }
 

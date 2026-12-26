@@ -158,5 +158,33 @@ service cloud.firestore {
         && request.resource.data.reason.size() <= 500;
       allow read, update, delete: if isAdmin();
     }
+
+    // 7. Weekly Coding Tournaments — Public Metadata vs Server-Locked Secrets & Scores (Module 2)
+    match /tournaments/{tournamentId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Answer keys & hidden test cases — NEVER readable by learners!
+    match /tournamentSecrets/{tournamentId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Unique deterministic ID `${tournamentId}_${uid}` prevents duplicate registrations
+    match /tournamentRegistrations/{registrationId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false; // Validated & written exclusively via trusted backend / Cloud Functions
+    }
+
+    match /tournamentSessions/{sessionId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Authoritative scored submissions — 100% write-locked from client tampering
+    match /tournamentSubmissions/{submissionId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
   }
 }

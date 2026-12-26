@@ -44,7 +44,25 @@ export function evaluateQuestionSubmission(question, answer) {
     case 'mcq':
     case 'predict_output':
     case 'find_error': {
+      if (answer === null || answer === undefined || answer === '') {
+        return { isCorrect: false };
+      }
       const isCorrect = Number(answer) === Number(question.correctIndex);
+      return { isCorrect };
+    }
+
+    case 'multiple_select': {
+      if (!Array.isArray(answer) || !Array.isArray(question.correctIndices)) {
+        return { isCorrect: false };
+      }
+      const cleanActual = Array.from(new Set(answer.map((n) => Number(n)))).sort((a, b) => a - b);
+      const cleanExpected = Array.from(new Set(question.correctIndices.map((n) => Number(n)))).sort(
+        (a, b) => a - b
+      );
+      if (cleanActual.length === 0 || cleanActual.length !== cleanExpected.length) {
+        return { isCorrect: false };
+      }
+      const isCorrect = cleanActual.every((val, idx) => val === cleanExpected[idx]);
       return { isCorrect };
     }
 

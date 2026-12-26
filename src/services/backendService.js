@@ -71,6 +71,42 @@ function hashPasswordSync(email, password) {
   return simpleHash(`${salt}::${password}`);
 }
 
+function ensureExtendedCollections(state) {
+  if (!state || typeof state !== 'object') return state;
+  state.customVideos = Array.isArray(state.customVideos) ? state.customVideos : [];
+  state.unitStatusOverrides =
+    state.unitStatusOverrides && typeof state.unitStatusOverrides === 'object'
+      ? state.unitStatusOverrides
+      : {};
+  state.levelStatusOverrides =
+    state.levelStatusOverrides && typeof state.levelStatusOverrides === 'object'
+      ? state.levelStatusOverrides
+      : {};
+  state.learningTelemetry =
+    state.learningTelemetry && typeof state.learningTelemetry === 'object'
+      ? state.learningTelemetry
+      : {};
+  state.tournaments =
+    state.tournaments && typeof state.tournaments === 'object' ? state.tournaments : {};
+  state.tournamentSecrets =
+    state.tournamentSecrets && typeof state.tournamentSecrets === 'object'
+      ? state.tournamentSecrets
+      : {};
+  state.tournamentRegistrations =
+    state.tournamentRegistrations && typeof state.tournamentRegistrations === 'object'
+      ? state.tournamentRegistrations
+      : {};
+  state.tournamentSessions =
+    state.tournamentSessions && typeof state.tournamentSessions === 'object'
+      ? state.tournamentSessions
+      : {};
+  state.tournamentSubmissions =
+    state.tournamentSubmissions && typeof state.tournamentSubmissions === 'object'
+      ? state.tournamentSubmissions
+      : {};
+  return state;
+}
+
 function resolveAvatar(avatarId = 'cyber-fox') {
   return AVATAR_PRESETS.find((a) => a.id === avatarId) || AVATAR_PRESETS[0];
 }
@@ -160,12 +196,13 @@ export function migrateSandboxSchema(parsed) {
     };
   });
 
+  ensureExtendedCollections(migrated);
   migrated.version = 4;
   return migrated;
 }
 
 function createInitialSandboxState(now = Date.now()) {
-  const state = {
+  const state = ensureExtendedCollections({
     version: 4,
     credentials: {},
     users: {},
@@ -182,7 +219,7 @@ function createInitialSandboxState(now = Date.now()) {
     customQuestions: [],
     badges: [...INITIAL_BADGES],
     contentReports: [],
-  };
+  });
 
   const weekWindow = getISTWeekWindow(now);
   const inCurrentWeekTs = Math.min(now - 3600 * 1000, weekWindow.endTimestampMs - 10000);
@@ -374,7 +411,7 @@ export function loadSandboxDB() {
       return upgraded;
     }
     if (parsed.version === 4) {
-      return parsed;
+      return ensureExtendedCollections(parsed);
     }
     const fresh = createInitialSandboxState();
     localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(fresh));
@@ -421,6 +458,9 @@ export function getDynamicCatalogAdditions() {
       customUnits: [],
       customLevels: [],
       customQuestions: [],
+      customVideos: [],
+      unitStatusOverrides: {},
+      levelStatusOverrides: {},
       badges: INITIAL_BADGES,
     };
   }
@@ -430,6 +470,9 @@ export function getDynamicCatalogAdditions() {
     customUnits: db.customUnits || [],
     customLevels: db.customLevels || [],
     customQuestions: db.customQuestions || [],
+    customVideos: db.customVideos || [],
+    unitStatusOverrides: db.unitStatusOverrides || {},
+    levelStatusOverrides: db.levelStatusOverrides || {},
     badges: db.badges?.length ? db.badges : INITIAL_BADGES,
   };
 }
@@ -895,6 +938,13 @@ export async function fetchLearnerSnapshot(uid) {
     (f) => f.requesterUid === uid || f.recipientUid === uid
   );
 
+  const learningTelemetry = db.learningTelemetry?.[uid] || {
+    lessonsStarted: {},
+    studyCompleted: {},
+    videosOpened: {},
+    lastVisitedLesson: null,
+  };
+
   return {
     profile,
     progressMap,
@@ -909,6 +959,7 @@ export async function fetchLearnerSnapshot(uid) {
     },
     completedMissionsToday,
     friendships,
+    learningTelemetry,
   };
 }
 
@@ -1393,4 +1444,157 @@ export async function submitQuestionReport({ uid, questionId, levelId, reason })
   ];
   saveSandboxDB(db);
   return { ok: true };
+}
+
+/**
+ * Tracks lesson study engagement (lesson opened, study notes marked read, last unfinished lesson resume)
+ * without awarding duplicate XP.
+ */
+export async function recordLessonStudyActivity({
+  uid,
+  languageId,
+  unitId,
+  levelId,
+  markStudyCompleted = false,
+}) {
+  if (!uid || !languageId || !levelId) return null;
+  if (isFirebaseConfigured) return { ok: true };
+
+  const db = loadSandboxDB();
+  const now = Date.now();
+  if (!db.learningTelemetry[uid]) {
+    db.learningTelemetry[uid] = {
+      lessonsStarted: {},
+      studyCompleted: {},
+      videosOpened: {},
+      lastVisitedLesson: null,
+    };
+  }
+  const tel = db.learningTelemetry[uid];
+  const key = `${languageId}_${levelId}`;
+  if (!tel.lessonsStarted[key]) {
+    tel.lessonsStarted[key] = now;
+  }
+  if (markStudyCompleted) {
+    tel.studyCompleted[key] = now;
+  }
+  tel.lastVisitedLesson = {
+    languageId,
+    unitId: unitId || '',
+    levelId,
+    visitedAt: now,
+  };
+  saveSandboxDB(db);
+  return { ...tel };
+}
+
+/**
+ * Tracks verified YouTube lecture opens per user and lesson.
+ */
+export async function recordVideoLectureOpened({ uid, languageId, levelId, videoId }) {
+  if (!uid || !videoId) return null;
+  if (isFirebaseConfigured) return { ok: true };
+
+  const db = loadSandboxDB();
+  if (!db.learningTelemetry[uid]) {
+    db.learningTelemetry[uid] = {
+      lessonsStarted: {},
+      studyCompleted: {},
+      videosOpened: {},
+      lastVisitedLesson: null,
+    };
+  }
+  const key = `${languageId || 'c'}_${levelId || 'lesson'}_${videoId}`;
+  db.learningTelemetry[uid].videosOpened[key] = Date.now();
+  saveSandboxDB(db);
+  return { ok: true };
+}
+
+/**
+ * Awards idempotent +15 XP when a learner repairs a Debugging Lab defect.
+ */
+export async function recordDebuggingLabPass({ uid, labId, languageId = 'c' }) {
+  if (!uid || !labId) throw new Error('Invalid debugging lab verification.');
+  if (isFirebaseConfigured && firebaseFunctions) return null;
+
+  const db = loadSandboxDB();
+  const now = Date.now();
+  const tx = applyIdempotentXP(db, {
+    uid,
+    sourceType: 'debug_lab',
+    sourceId: labId,
+    amount: 15,
+    metadata: { languageId },
+    now,
+  });
+  const todayKey = getISTDateKey(now);
+  const actKey = `${uid}_${todayKey}`;
+  if (!tx.alreadyClaimed && db.dailyActivity[actKey]) {
+    db.dailyActivity[actKey].codeExercisesSolved += 1;
+  }
+  const streakResult = recordQualifyingStreakActivity(db, { uid, now });
+  const missionsUnlocked = evaluateDailyMissions(db, { uid, now });
+  const badgesUnlocked = evaluateAndUnlockBadges(db, { uid, now });
+
+  saveSandboxDB(db);
+  notifySandboxAuthListeners();
+  return {
+    xpAwarded: tx.awarded,
+    alreadyClaimed: tx.alreadyClaimed,
+    streakResult,
+    missionsUnlocked,
+    badgesUnlocked,
+  };
+}
+
+/**
+ * Admin: Attach or replace a verified 11-char YouTube lecture video on a lesson.
+ */
+export async function adminAttachLessonVideo(uid, { levelId, videoId, title, channelName, instructionLanguage = 'English' }) {
+  const db = loadSandboxDB();
+  assertSandboxAdmin(db, uid);
+
+  const cleanVid = String(videoId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(cleanVid)) {
+    throw new Error('Enter a valid 11-character YouTube video ID.');
+  }
+  if (!levelId || !title || !channelName) {
+    throw new Error('Lesson ID, verified video title, and channel name are required.');
+  }
+
+  const record = {
+    id: `vid_${levelId}_${cleanVid}`,
+    levelId: String(levelId).trim(),
+    videoId: cleanVid,
+    title: String(title).trim(),
+    channelName: String(channelName).trim(),
+    instructionLanguage: String(instructionLanguage || 'English').trim(),
+    verifiedSource: 'admin_curated',
+    createdAt: Date.now(),
+  };
+
+  const filtered = (db.customVideos || []).filter((v) => v.id !== record.id);
+  db.customVideos = [record, ...filtered];
+  saveSandboxDB(db);
+  return record;
+}
+
+/**
+ * Admin: Safely publish or unpublish (draft) a unit or lesson without deleting student progress.
+ */
+export async function adminSetCurriculumStatus(uid, { targetType, targetId, status }) {
+  const db = loadSandboxDB();
+  assertSandboxAdmin(db, uid);
+  if (!['published', 'draft'].includes(status)) {
+    throw new Error('Status must be "published" or "draft".');
+  }
+  if (targetType === 'unit') {
+    db.unitStatusOverrides[targetId] = status;
+  } else if (targetType === 'level') {
+    db.levelStatusOverrides[targetId] = status;
+  } else {
+    throw new Error('Invalid targetType.');
+  }
+  saveSandboxDB(db);
+  return { targetType, targetId, status };
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUp, ArrowDown, RotateCcw, CheckCircle2, XCircle } from 'lucide-react';
+import { ArrowUp, ArrowDown, RotateCcw, CheckCircle2, XCircle, CheckSquare, Square } from 'lucide-react';
 
 /**
  * Deterministic shuffle seeded by question.id so arrange_code blocks start scrambled
@@ -8,7 +8,6 @@ import { ArrowUp, ArrowDown, RotateCcw, CheckCircle2, XCircle } from 'lucide-rea
 function scrambleBlocks(blocks = [], correctOrder = []) {
   if (blocks.length <= 1) return blocks;
   const copy = [...blocks];
-  // Reverse + swap middle pair for deterministic scramble
   copy.reverse();
   if (
     copy.every((b, idx) => String(b.id) === String(correctOrder[idx])) &&
@@ -59,6 +58,14 @@ export function QuestionRenderer({
     onChange(reset.map((b) => b.id));
   };
 
+  const toggleMultiOption = (idx) => {
+    if (disabled) return;
+    const current = Array.isArray(value) ? value : [];
+    const exists = current.includes(idx);
+    const next = exists ? current.filter((i) => i !== idx) : [...current, idx].sort((a, b) => a - b);
+    onChange(next);
+  };
+
   return (
     <div className="space-y-4">
       {question.codeSnippet && (
@@ -80,9 +87,9 @@ export function QuestionRenderer({
             let borderStyle =
               'border-slate-200 dark:border-slate-800 hover:border-quest-purple/60 bg-slate-50/70 dark:bg-navy-800/70';
             if (isCorrectOption) {
-              borderStyle = 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200';
+              borderStyle = 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 cq-feedback-correct';
             } else if (isWrongSelected) {
-              borderStyle = 'border-rose-500 bg-rose-500/10 text-rose-800 dark:text-rose-200';
+              borderStyle = 'border-rose-500 bg-rose-500/10 text-rose-800 dark:text-rose-200 cq-feedback-wrong';
             } else if (isSelected) {
               borderStyle = 'border-quest-purple bg-quest-purple/15 ring-2 ring-quest-purple/30';
             }
@@ -93,7 +100,7 @@ export function QuestionRenderer({
                 type="button"
                 disabled={disabled}
                 onClick={() => onChange(idx)}
-                className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 transition-all flex items-center justify-between gap-3 ${borderStyle}`}
+                className={`cq-tap w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-center justify-between gap-3 ${borderStyle}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="w-7 h-7 rounded-lg bg-slate-200/80 dark:bg-navy-900 font-mono text-xs font-bold flex items-center justify-center shrink-0">
@@ -106,6 +113,61 @@ export function QuestionRenderer({
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* 1b. Multiple-Select Question (Select ALL correct options) */}
+      {question.type === 'multiple_select' && (
+        <div className="space-y-2.5">
+          <p className="text-xs font-semibold text-quest-purple dark:text-quest-cyanLight">
+            Select all options that apply:
+          </p>
+          <div className="grid gap-2.5">
+            {(question.options || []).map((opt, idx) => {
+              const selectedArr = Array.isArray(value) ? value : [];
+              const isSelected = selectedArr.includes(idx);
+              const expectedSet = new Set((question.correctIndices || []).map(Number));
+              const shouldBeSelected = submittedResult !== null && expectedSet.has(idx);
+              const isWrongSelected =
+                submittedResult !== null && isSelected && !expectedSet.has(idx);
+
+              let borderStyle =
+                'border-slate-200 dark:border-slate-800 hover:border-quest-purple/60 bg-slate-50/70 dark:bg-navy-800/70';
+              if (shouldBeSelected) {
+                borderStyle = 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200';
+              } else if (isWrongSelected) {
+                borderStyle = 'border-rose-500 bg-rose-500/10 text-rose-800 dark:text-rose-200 cq-feedback-wrong';
+              } else if (isSelected) {
+                borderStyle = 'border-quest-purple bg-quest-purple/15 ring-2 ring-quest-purple/30';
+              }
+
+              return (
+                <button
+                  key={`${question.id}_ms_${idx}`}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  disabled={disabled}
+                  onClick={() => toggleMultiOption(idx)}
+                  className={`cq-tap w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-center justify-between gap-3 ${borderStyle}`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {isSelected ? (
+                      <CheckSquare className="w-5 h-5 text-quest-purple dark:text-quest-cyanLight shrink-0" />
+                    ) : (
+                      <Square className="w-5 h-5 text-slate-400 shrink-0" />
+                    )}
+                    <span className="w-6 h-6 rounded-md bg-slate-200/80 dark:bg-navy-900 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                      {String.fromCharCode(65 + idx)}
+                    </span>
+                    <span className="text-sm font-medium break-words font-sans">{opt}</span>
+                  </div>
+                  {shouldBeSelected && <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />}
+                  {isWrongSelected && <XCircle className="w-5 h-5 text-rose-500 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -123,8 +185,8 @@ export function QuestionRenderer({
               submittedResult !== null && isSelected && !submittedResult.isCorrect;
 
             let style = 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-navy-800/70';
-            if (isCorrectChoice) style = 'border-emerald-500 bg-emerald-500/10';
-            else if (isWrongChoice) style = 'border-rose-500 bg-rose-500/10';
+            if (isCorrectChoice) style = 'border-emerald-500 bg-emerald-500/10 cq-feedback-correct';
+            else if (isWrongChoice) style = 'border-rose-500 bg-rose-500/10 cq-feedback-wrong';
             else if (isSelected) style = 'border-quest-purple bg-quest-purple/15 ring-2 ring-quest-purple/30';
 
             return (
@@ -133,7 +195,7 @@ export function QuestionRenderer({
                 type="button"
                 disabled={disabled}
                 onClick={() => onChange(item.boolVal)}
-                className={`p-4 rounded-xl border-2 font-display font-bold text-base flex items-center justify-between transition-all ${style}`}
+                className={`cq-tap p-4 rounded-xl border-2 font-display font-bold text-base flex items-center justify-between ${style}`}
               >
                 <span>{item.label}</span>
                 {isCorrectChoice && <CheckCircle2 className="w-5 h-5 text-emerald-500" />}
@@ -148,7 +210,7 @@ export function QuestionRenderer({
       {question.type === 'fill_blank' && (
         <div className="space-y-2">
           <label htmlFor={`input_${question.id}`} className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Type the exact C token / keyword / specifier:
+            Type the exact token / keyword / expression:
           </label>
           <input
             id={`input_${question.id}`}
@@ -204,7 +266,7 @@ export function QuestionRenderer({
                     disabled={disabled || index === 0}
                     onClick={() => moveBlock(index, -1)}
                     aria-label="Move block up"
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200"
+                    className="cq-tap p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200"
                   >
                     <ArrowUp className="w-4 h-4" />
                   </button>
@@ -213,7 +275,7 @@ export function QuestionRenderer({
                     disabled={disabled || index === arrangedItems.length - 1}
                     onClick={() => moveBlock(index, 1)}
                     aria-label="Move block down"
-                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200"
+                    className="cq-tap p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-200"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </button>
@@ -224,11 +286,11 @@ export function QuestionRenderer({
         </div>
       )}
 
-      {/* 5. Debugging Challenge (Fix the C line) */}
+      {/* 5. Debugging Challenge (Fix the code line) */}
       {question.type === 'debug_code' && (
         <div className="space-y-2">
           <label htmlFor={`debug_${question.id}`} className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Write the corrected C line:
+            Write the corrected statement:
           </label>
           <input
             id={`debug_${question.id}`}
@@ -236,7 +298,7 @@ export function QuestionRenderer({
             disabled={disabled}
             value={typeof value === 'string' ? value : ''}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="Write the fixed C statement..."
+            placeholder="Write the fixed statement..."
             autoComplete="off"
             spellCheck="false"
             className="w-full px-4 py-3 rounded-xl bg-slate-950 border-2 border-slate-700 font-mono text-sm text-emerald-300 focus:outline-none focus:border-quest-cyan"

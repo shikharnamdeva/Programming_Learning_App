@@ -6,6 +6,7 @@ import {
   Terminal,
   Award,
   Trophy,
+  Crown,
   User,
   Settings,
   ShieldAlert,
@@ -99,7 +100,7 @@ export function BadgeCelebrationModal() {
       maxWidth="max-w-md"
     >
       <div className="text-center space-y-5 py-2">
-        <div className="w-24 h-24 mx-auto rounded-3xl bg-gradient-to-br from-quest-purple via-indigo-500 to-quest-cyan p-0.5 shadow-glow-purple animate-float">
+        <div className="cq-motion-achievement w-24 h-24 mx-auto rounded-3xl bg-gradient-to-br from-quest-purple via-indigo-500 to-quest-cyan p-0.5 shadow-glow-purple">
           <div className="w-full h-full rounded-[22px] bg-white dark:bg-navy-900 flex items-center justify-center text-5xl">
             {activeBadgeCelebration.icon}
           </div>
@@ -133,9 +134,10 @@ export function AppShell({ children }) {
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/learn', label: 'Learning Path', icon: Map },
+    { to: '/tournaments', label: 'Weekly Tournaments', icon: Trophy },
     { to: '/playground', label: 'Coding Playground', icon: Terminal },
     { to: '/achievements', label: 'Achievements', icon: Award },
-    { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
+    { to: '/leaderboard', label: 'Leaderboard', icon: Crown },
     { to: '/profile', label: 'Profile', icon: User },
     { to: '/settings', label: 'Settings', icon: Settings },
   ];
@@ -165,7 +167,7 @@ export function AppShell({ children }) {
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                `cq-tap flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold ${
                   isActive
                     ? 'bg-gradient-to-r from-quest-purple to-indigo-600 text-white shadow-glow-purple'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'

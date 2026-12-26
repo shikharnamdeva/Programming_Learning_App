@@ -17,6 +17,7 @@ export const ALLOWED_LANGUAGES = Object.freeze({
   cpp: 54,
   python: 71,
   javascript: 63,
+  java: 62,
 });
 
 const MAX_SOURCE_BYTES = 32 * 1024;
@@ -236,6 +237,8 @@ export async function handleExecuteRequest(
         );
       }
 
+      const passedCount = testResults.filter((t) => t.passed).length;
+      const totalCount = suite.length;
       return {
         status: 200,
         json: {
@@ -244,8 +247,9 @@ export async function handleExecuteRequest(
           challengeId,
           allPassed,
           compileError: firstCompileError,
-          passedCount: testResults.filter((t) => t.passed).length,
-          totalCount: suite.length,
+          passedCount,
+          totalCount,
+          scoreRatio: totalCount > 0 ? Number((passedCount / totalCount).toFixed(4)) : 0,
           testResults,
         },
       };

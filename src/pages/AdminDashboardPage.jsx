@@ -9,6 +9,8 @@ import {
   Sparkles,
   Terminal,
   Layers,
+  Trophy,
+  Youtube,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
@@ -27,7 +29,15 @@ import {
   adminCreateCustomLevel,
   adminCreateCustomQuestion,
   adminUpsertBadge,
+  adminAttachLessonVideo,
+  adminSetCurriculumStatus,
 } from '../services/backendService';
+import {
+  fetchAdminTournamentAnalytics,
+  adminUpsertTournament,
+  adminAddTournamentQuestion,
+  adminUpdateTournamentControls,
+} from '../services/tournamentService';
 
 export default function AdminDashboardPage() {
   const { user, pushToast } = useAuth();
@@ -97,6 +107,32 @@ export default function AdminDashboardPage() {
   const [badgeCondVal, setBadgeCondVal] = useState(110);
   const [badgeBonusXP, setBadgeBonusXP] = useState(260);
 
+  // Admin Video Attachment Form
+  const [vidLevelId, setVidLevelId] = useState('c_level_01');
+  const [vidYoutubeId, setVidYoutubeId] = useState('');
+  const [vidTitle, setVidTitle] = useState('');
+  const [vidChannel, setVidChannel] = useState('');
+  const [vidLang, setVidLang] = useState('English');
+
+  // Admin Tournament State & Forms
+  const [tournamentAdmin, setTournamentAdmin] = useState(null);
+  const [tTitle, setTTitle] = useState('');
+  const [tLangId, setTLangId] = useState('python');
+  const [tDuration, setTDuration] = useState(45);
+  const [tNegMark, setTNegMark] = useState(0.25);
+  const [tPartial, setTPartial] = useState(true);
+  const [tqTournamentId, setTqTournamentId] = useState('wk_py_arena_live');
+  const [tqType, setTqType] = useState('mcq');
+  const [tqMarks, setTqMarks] = useState(15);
+  const [tqTopic, setTqTopic] = useState('Algorithms');
+  const [tqPrompt, setTqPrompt] = useState('');
+  const [tqOpt0, setTqOpt0] = useState('');
+  const [tqOpt1, setTqOpt1] = useState('');
+  const [tqOpt2, setTqOpt2] = useState('');
+  const [tqOpt3, setTqOpt3] = useState('');
+  const [tqCorrectIdx, setTqCorrectIdx] = useState(0);
+  const [tqExplanation, setTqExplanation] = useState('');
+
   useEffect(() => {
     const lvls = getPublishedLevelsForLanguage(qLangId, { includeDrafts: true });
     if (lvls.length > 0 && !lvls.some((l) => l.id === qLevelId)) {
@@ -115,8 +151,15 @@ export default function AdminDashboardPage() {
     if (!user?.uid) return;
     setLoading(true);
     try {
-      const data = await fetchAdminOverview(user.uid);
+      const [data, tAnalytics] = await Promise.all([
+        fetchAdminOverview(user.uid),
+        fetchAdminTournamentAnalytics(user.uid),
+      ]);
       setOverview(data);
+      setTournamentAdmin(tAnalytics);
+      if (tAnalytics?.tournaments?.length && !tAnalytics.tournaments.some((t) => t.id === tqTournamentId)) {
+        setTqTournamentId(tAnalytics.tournaments[0].id);
+      }
     } catch (err) {
       pushToast(err?.message || 'Admin load failed.', 'warning');
     } finally {
@@ -243,6 +286,83 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleAttachVideo = async (e) => {
+    e.preventDefault();
+    try {
+      await adminAttachLessonVideo(user.uid, {
+        levelId: vidLevelId,
+        videoId: vidYoutubeId,
+        title: vidTitle,
+        channelName: vidChannel,
+        instructionLanguage: vidLang,
+      });
+      pushToast('Verified YouTube lecture attached to lesson!', 'success');
+      setVidYoutubeId('');
+      setVidTitle('');
+      setVidChannel('');
+      await loadAdminData();
+    } catch (err) {
+      pushToast(err?.message || 'Could not attach video.', 'warning');
+    }
+  };
+
+  const handleCreateTournament = async (e) => {
+    e.preventDefault();
+    try {
+      await adminUpsertTournament(user.uid, {
+        title: tTitle,
+        languageId: tLangId,
+        durationMinutes: Number(tDuration),
+        negativeMarking: Number(tNegMark),
+        partialScoringEnabled: Boolean(tPartial),
+        lifecycleStatus: 'scheduled',
+      });
+      pushToast(`Tournament "${tTitle}" scheduled!`, 'success');
+      setTTitle('');
+      await loadAdminData();
+    } catch (err) {
+      pushToast(err?.message || 'Could not create tournament.', 'warning');
+    }
+  };
+
+  const handleAddTournamentQuestion = async (e) => {
+    e.preventDefault();
+    try {
+      await adminAddTournamentQuestion(user.uid, {
+        tournamentId: tqTournamentId,
+        question: {
+          type: tqType,
+          marks: Number(tqMarks),
+          topic: tqTopic,
+          prompt: tqPrompt,
+          options: [tqOpt0, tqOpt1, tqOpt2, tqOpt3].filter(Boolean),
+          correctIndex: Number(tqCorrectIdx),
+          explanation: tqExplanation,
+        },
+      });
+      pushToast('Question added to tournament exam bank!', 'success');
+      setTqPrompt('');
+      setTqOpt0('');
+      setTqOpt1('');
+      setTqOpt2('');
+      setTqOpt3('');
+      setTqExplanation('');
+      await loadAdminData();
+    } catch (err) {
+      pushToast(err?.message || 'Could not add tournament question.', 'warning');
+    }
+  };
+
+  const handleTournamentPatch = async (tournamentId, patch, label) => {
+    try {
+      await adminUpdateTournamentControls(user.uid, { tournamentId, patch });
+      pushToast(label || 'Tournament updated.', 'success');
+      await loadAdminData();
+    } catch (err) {
+      pushToast(err?.message || 'Tournament update failed.', 'warning');
+    }
+  };
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -264,8 +384,14 @@ export default function AdminDashboardPage() {
             onChange={setActiveTab}
             tabs={[
               { id: 'overview', label: 'Overview & Users', icon: Users },
-              { id: 'curriculum', label: 'Units, Levels & Questions', icon: BookOpen },
-              { id: 'badges', label: 'Badges & XP Rules', icon: Award },
+              { id: 'curriculum', label: 'Curriculum & Videos', icon: BookOpen },
+              {
+                id: 'tournaments',
+                label: 'Tournaments',
+                icon: Trophy,
+                badge: tournamentAdmin?.totalTournaments || undefined,
+              },
+              { id: 'badges', label: 'Badges & XP', icon: Award },
               {
                 id: 'reports',
                 label: 'Reports & Security',
@@ -690,6 +816,359 @@ export default function AdminDashboardPage() {
                 </form>
               </Card>
             </div>
+
+            {/* YouTube Lecture Manager & Safe Publish/Unpublish Controls (Module 1.10) */}
+            <div className="grid lg:grid-cols-2 gap-6">
+              <Card className="space-y-4">
+                <h2 className="font-display font-bold text-lg flex items-center gap-2">
+                  <Youtube className="w-5 h-5 text-rose-500" />
+                  Attach or Replace Verified YouTube Lecture
+                </h2>
+                <form onSubmit={handleAttachVideo} className="space-y-3 text-sm">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={vidLevelId}
+                      onChange={(e) => setVidLevelId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {qAvailableLevels.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          L{l.order}: {l.title}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      required
+                      maxLength={11}
+                      value={vidYoutubeId}
+                      onChange={(e) => setVidYoutubeId(e.target.value)}
+                      placeholder="11-char YouTube ID"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700 font-mono"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={vidTitle}
+                    onChange={(e) => setVidTitle(e.target.value)}
+                    placeholder="Verified lecture title..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={vidChannel}
+                      onChange={(e) => setVidChannel(e.target.value)}
+                      placeholder="Channel (e.g. freeCodeCamp.org)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <select
+                      value={vidLang}
+                      onChange={(e) => setVidLang(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="English">English</option>
+                      <option value="Hindi / Hinglish">Hindi / Hinglish</option>
+                    </select>
+                  </div>
+                  <Button type="submit" size="sm" icon={Plus}>
+                    Save Video Resource
+                  </Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-3">
+                <h2 className="font-display font-bold text-lg">
+                  Safe Publish / Unpublish Versioning ({qLangId.toUpperCase()})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Toggling a unit between Published and Draft preserves 100% of existing learner progress records.
+                </p>
+                <div className="space-y-2 max-h-52 overflow-y-auto">
+                  {getUnitsForLanguage(qLangId, { includeDrafts: true }).map((unit) => {
+                    const isPub = (unit.status || 'published') === 'published';
+                    return (
+                      <div
+                        key={unit.id}
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-800 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="truncate font-semibold">{unit.title}</span>
+                        <Button
+                          size="xs"
+                          variant={isPub ? 'secondary' : 'emerald'}
+                          onClick={async () => {
+                            await adminSetCurriculumStatus(user.uid, {
+                              targetType: 'unit',
+                              targetId: unit.id,
+                              status: isPub ? 'draft' : 'published',
+                            });
+                            pushToast(`Unit status switched to ${isPub ? 'draft' : 'published'}.`, 'info');
+                            await loadAdminData();
+                          }}
+                        >
+                          {isPub ? 'Set Draft' : 'Publish'}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2B: TOURNAMENT OPERATIONS & QUEUE ANALYTICS (Module 2.9) */}
+        {activeTab === 'tournaments' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+              <StatCard label="Registrations" value={tournamentAdmin?.totalRegistrations || 0} tone="purple" />
+              <StatCard label="Active Exams" value={tournamentAdmin?.activeParticipants || 0} tone="cyan" />
+              <StatCard label="Submissions" value={tournamentAdmin?.submittedAttempts || 0} tone="emerald" />
+              <StatCard label="Pending Judge" value={tournamentAdmin?.pendingEvaluations || 0} tone="amber" />
+              <StatCard label="Evaluated" value={tournamentAdmin?.completedEvaluations || 0} tone="emerald" />
+              <StatCard label="Worker Errors" value={tournamentAdmin?.systemErrors || 0} tone="purple" />
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-6">
+              <Card className="space-y-4">
+                <h2 className="font-display font-bold text-lg">Schedule Weekly Coding Tournament</h2>
+                <form onSubmit={handleCreateTournament} className="space-y-3 text-sm">
+                  <input
+                    type="text"
+                    required
+                    value={tTitle}
+                    onChange={(e) => setTTitle(e.target.value)}
+                    placeholder="Tournament title (e.g. Weekly Python DSA Sprint #16)"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={tLangId}
+                      onChange={(e) => setTLangId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {['python', 'c', 'cpp', 'java', 'javascript'].map((id) => (
+                        <option key={id} value={id}>
+                          {id.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={10}
+                      max={180}
+                      value={tDuration}
+                      onChange={(e) => setTDuration(Number(e.target.value))}
+                      placeholder="Minutes"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <select
+                      value={tNegMark}
+                      onChange={(e) => setTNegMark(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value={0}>0% Neg Mark</option>
+                      <option value={0.25}>-25% Neg Mark</option>
+                      <option value={0.5}>-50% Neg Mark</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={tPartial}
+                      onChange={(e) => setTPartial(e.target.checked)}
+                    />
+                    <span>Enable Partial Scoring on Multi-Select &amp; Coding Test Suites</span>
+                  </label>
+                  <Button type="submit" size="sm" icon={Plus}>
+                    Create &amp; Schedule Tournament
+                  </Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-4">
+                <h2 className="font-display font-bold text-lg">Add Question to Tournament Exam</h2>
+                <form onSubmit={handleAddTournamentQuestion} className="space-y-3 text-sm">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={tqTournamentId}
+                      onChange={(e) => setTqTournamentId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {(tournamentAdmin?.tournaments || []).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={tqType}
+                      onChange={(e) => setTqType(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="mcq">MCQ</option>
+                      <option value="predict_output">Output Prediction</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={5}
+                      max={100}
+                      value={tqMarks}
+                      onChange={(e) => setTqMarks(Number(e.target.value))}
+                      placeholder="Marks"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={tqPrompt}
+                    onChange={(e) => setTqPrompt(e.target.value)}
+                    placeholder="Tournament question prompt..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={tqOpt0}
+                      onChange={(e) => setTqOpt0(e.target.value)}
+                      placeholder="Option A"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={tqOpt1}
+                      onChange={(e) => setTqOpt1(e.target.value)}
+                      placeholder="Option B"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={tqOpt2}
+                      onChange={(e) => setTqOpt2(e.target.value)}
+                      placeholder="Option C"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={tqOpt3}
+                      onChange={(e) => setTqOpt3(e.target.value)}
+                      placeholder="Option D"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={tqCorrectIdx}
+                      onChange={(e) => setTqCorrectIdx(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value={0}>Correct: A</option>
+                      <option value={1}>Correct: B</option>
+                      <option value={2}>Correct: C</option>
+                      <option value={3}>Correct: D</option>
+                    </select>
+                    <input
+                      type="text"
+                      required
+                      value={tqExplanation}
+                      onChange={(e) => setTqExplanation(e.target.value)}
+                      placeholder="Official solution explanation..."
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" variant="secondary" icon={Plus}>
+                    Add Exam Question
+                  </Button>
+                </form>
+              </Card>
+            </div>
+
+            {/* Live Lifecycle & Result/Leaderboard Visibility Controls */}
+            <Card className="space-y-3">
+              <h2 className="font-display font-bold text-lg">
+                Manage Active &amp; Scheduled Tournaments
+              </h2>
+              <div className="space-y-2.5">
+                {(tournamentAdmin?.tournaments || []).map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-800/80 border border-slate-200 dark:border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-sm text-slate-900 dark:text-white">
+                        {t.title} ({t.languageId.toUpperCase()})
+                      </p>
+                      <p className="text-slate-500">
+                        Phase: <strong>{t.computedPhase}</strong> • {t.participantCount} Registered •{' '}
+                        {t.questionCount} Questions ({t.maxScore} pts)
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="xs"
+                        variant="emerald"
+                        onClick={() =>
+                          handleTournamentPatch(t.id, { lifecycleStatus: 'live' }, 'Tournament set LIVE.')
+                        }
+                      >
+                        Go Live
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() =>
+                          handleTournamentPatch(t.id, { lifecycleStatus: 'postponed' }, 'Tournament postponed +24h.')
+                        }
+                      >
+                        Postpone
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="danger"
+                        onClick={() =>
+                          handleTournamentPatch(t.id, { lifecycleStatus: 'cancelled' }, 'Tournament cancelled.')
+                        }
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() =>
+                          handleTournamentPatch(
+                            t.id,
+                            { resultsPublished: !t.resultsPublished },
+                            `Answer key release ${!t.resultsPublished ? 'published' : 'sealed'}.`
+                          )
+                        }
+                      >
+                        {t.resultsPublished ? 'Seal Answers' : 'Publish Answers'}
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() =>
+                          handleTournamentPatch(
+                            t.id,
+                            { leaderboardVisible: !t.leaderboardVisible },
+                            `Leaderboard ${!t.leaderboardVisible ? 'shown' : 'hidden'}.`
+                          )
+                        }
+                      >
+                        {t.leaderboardVisible ? 'Hide Board' : 'Show Board'}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
           </div>
         )}
 

@@ -4,6 +4,7 @@
 
 export const XP_REWARDS = Object.freeze({
   mcq: 5,
+  multiple_select: 10,
   true_false: 5,
   fill_blank: 5,
   predict_output: 10,
@@ -17,6 +18,7 @@ export const XP_REWARDS = Object.freeze({
 
 export const QUESTION_TYPE_LABELS = Object.freeze({
   mcq: 'Multiple Choice',
+  multiple_select: 'Multiple Select',
   true_false: 'True or False',
   fill_blank: 'Fill in the Blank',
   predict_output: 'Predict the Output',
