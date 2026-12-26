@@ -1,0 +1,19 @@
+{
+  "name": "codequest-functions",
+  "version": "2.0.0",
+  "description": "Server-authoritative Firebase Cloud Functions for CODEQUEST 2.0",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "serve": "firebase emulators:start --only functions,firestore,auth",
+    "deploy": "firebase deploy --only functions",
+    "grant-admin": "node scripts/grantAdmin.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.3.0"
+  }
+}

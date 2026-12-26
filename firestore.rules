@@ -1,0 +1,141 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Administrator role MUST come from server-minted Firebase Auth Custom Claims (NEVER an editable document field)
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // 1. Private User Profile (email, preferences, authoritative totals)
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Initial profile creation on registration: totalXP & streaks MUST start at 0, cannot self-grant role/admin
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.totalXP == 0
+        && request.resource.data.currentStreak == 0
+        && request.resource.data.longestStreak == 0
+        && !('isAdmin' in request.resource.data)
+        && !('role' in request.resource.data);
+
+      // Permitted profile updates ONLY: totalXP, streaks, and role fields are immutable from client
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['username', 'avatarId', 'avatarEmoji', 'selectedLanguage', 'dailyGoalXP', 'notifications'])
+        && request.resource.data.totalXP == resource.data.totalXP
+        && request.resource.data.currentStreak == resource.data.currentStreak
+        && request.resource.data.longestStreak == resource.data.longestStreak;
+
+      allow delete: if false;
+    }
+
+    // 2. Public Leaderboard Profile (separated from private email & account settings)
+    match /publicProfiles/{uid} {
+      allow read: if isSignedIn();
+
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.totalXP == 0
+        && request.resource.data.completedLevelsCount == 0
+        && request.resource.data.badgesCount == 0
+        && !('email' in request.resource.data);
+
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['username', 'avatarId', 'avatarEmoji'])
+        && request.resource.data.totalXP == resource.data.totalXP
+        && request.resource.data.completedLevelsCount == resource.data.completedLevelsCount
+        && request.resource.data.badgesCount == resource.data.badgesCount;
+
+      allow delete: if false;
+    }
+
+    // 3. Curriculum & Badges Catalog (Read for learners; Write ONLY for Custom-Claim Admins)
+    match /languages/{langId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /units/{unitId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /levels/{levelId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /questions/{questionId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /badges/{badgeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 4. Authoritative Game State & Ledger Collections — 100% WRITE-LOCKED FROM CLIENT!
+    // Only Firebase Cloud Functions (Admin SDK) can create or update these documents.
+    match /xpTransactions/{transactionId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /userProgress/{progressId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /userAchievements/{achievementId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /dailyActivity/{activityId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /dailyMissions/{missionDocId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /leaderboardSnapshots/{snapshotId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 5. Friendships (Managed through Cloud Function `manageFriendship`, readable by participants)
+    match /friendships/{friendshipId} {
+      allow read: if isSignedIn()
+        && (resource.data.requesterUid == request.auth.uid
+            || resource.data.recipientUid == request.auth.uid
+            || isAdmin());
+      allow write: if false;
+    }
+
+    // 6. Learner Content Reports
+    match /contentReports/{reportId} {
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 5
+        && request.resource.data.reason.size() <= 500;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
