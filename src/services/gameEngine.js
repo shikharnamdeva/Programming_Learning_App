@@ -1,6 +1,6 @@
 /**
- * Authoritative Game Mechanics, Idempotent XP Ledger, Streak, Badge & Leaderboard Engine
- * Shared deterministic domain rules across client sandbox, automated tests, and Cloud Functions logic.
+ * Authoritative Game Mechanics, Dynamic Multi-Unit Progression, Idempotent XP Ledger,
+ * Unlimited Milestone Badges (10, 20, ..., 100, 110+), Unit/Mastery Achievements & Leaderboards
  */
 
 import {
@@ -14,16 +14,22 @@ import {
   diffISTDateKeys,
   getISTWeekWindow,
 } from '../lib/timezone';
-import { INITIAL_BADGES } from '../data/badges';
+import {
+  INITIAL_BADGES,
+  buildDynamicTenLevelMilestoneBadge,
+} from '../data/badges';
+import {
+  getCompleteBadgeCatalog,
+  getLevelsForUnit,
+  getPublishedLevelsForLanguage,
+  isLanguageCompleteCurriculumPublished,
+} from '../data/curriculum';
 
 export function buildTransactionId(uid, sourceType, sourceId) {
   const cleanSource = String(sourceId).replace(/[^a-zA-Z0-9_-]/g, '_');
   return `tx_${uid}_${sourceType}_${cleanSource}`;
 }
 
-/**
- * Normalizes C snippet whitespace around tokens so equivalent C fixes like `a == 10;` and `a==10;` match cleanly.
- */
 export function normalizeCodeToken(str = '') {
   return String(str)
     .trim()
@@ -31,9 +37,6 @@ export function normalizeCodeToken(str = '') {
     .replace(/\s*([();,=+\-*/<>!&|{}[\]])\s*/g, '$1');
 }
 
-/**
- * Evaluates a user's answer payload against a question schema without ambiguity.
- */
 export function evaluateQuestionSubmission(question, answer) {
   if (!question) return { isCorrect: false, reason: 'Invalid question' };
 
@@ -100,10 +103,6 @@ export function evaluateQuestionSubmission(question, answer) {
   }
 }
 
-/**
- * Records an idempotent XP transaction into state. Returns { awarded: number, alreadyClaimed: boolean, transaction }.
- * Mutates a cloned state transactionally inside repository operations.
- */
 export function applyIdempotentXP(state, { uid, sourceType, sourceId, amount, metadata = {}, now = Date.now() }) {
   const numericAmount = Number(amount) || 0;
   if (!uid || numericAmount <= 0) {
@@ -149,7 +148,6 @@ export function applyIdempotentXP(state, { uid, sourceType, sourceId, amount, me
     pub.lastXpEarnedAt = now;
   }
 
-  // Track XP earned today in dailyActivity
   const activityKey = `${uid}_${istDateKey}`;
   if (!state.dailyActivity[activityKey]) {
     state.dailyActivity[activityKey] = {
@@ -169,10 +167,6 @@ export function applyIdempotentXP(state, { uid, sourceType, sourceId, amount, me
   return { awarded: numericAmount, alreadyClaimed: false, transaction: tx };
 }
 
-/**
- * Updates daily qualifying streak in Asia/Kolkata timezone and awards idempotent streak milestone XP.
- * Only called on genuine learning progress (correct exercise, coding challenge pass, or level pass), NEVER on login alone.
- */
 export function recordQualifyingStreakActivity(state, { uid, now = Date.now() }) {
   const user = state.users[uid];
   if (!user) return { streakUpdated: false, currentStreak: 0, milestoneAwarded: null };
@@ -206,7 +200,6 @@ export function recordQualifyingStreakActivity(state, { uid, now = Date.now() })
   } else {
     const diff = diffISTDateKeys(lastDate, todayKey);
     if (diff === 0) {
-      // Already counted qualifying streak today
       streakUpdated = false;
     } else if (diff === 1) {
       user.currentStreak = (Number(user.currentStreak) || 0) + 1;
@@ -214,7 +207,6 @@ export function recordQualifyingStreakActivity(state, { uid, now = Date.now() })
       user.lastQualifyingDateIST = todayKey;
       streakUpdated = true;
     } else if (diff > 1) {
-      // Streak reset
       user.currentStreak = 1;
       user.longestStreak = Math.max(1, Number(user.longestStreak) || 0);
       user.lastQualifyingDateIST = todayKey;
@@ -227,20 +219,9 @@ export function recordQualifyingStreakActivity(state, { uid, now = Date.now() })
     state.publicProfiles[uid].longestStreak = user.longestStreak;
   }
 
-  // Check streak milestones (3, 7, 15, 30 days) — idempotent per milestone cycle or lifetime milestone
   let milestoneAwarded = null;
   for (const m of STREAK_MILESTONES) {
     if (user.currentStreak >= m.days) {
-      const res = applyIdempotentXP(state, {
-        uid,
-        sourceType: 'streak_milestone',
-        sourceId: `streak_${m.days}d_${todayKey}`,
-        // Also guard against duplicate same-milestone within same streak run using streak start anchor
-        amount: 0,
-        now,
-      });
-      void res;
-      // Award each milestone once per streak chain (anchored by streakChainStartKey)
       if (!user.streakChainStartKey || (streakUpdated && user.currentStreak === 1)) {
         user.streakChainStartKey = todayKey;
       }
@@ -267,9 +248,6 @@ export function recordQualifyingStreakActivity(state, { uid, now = Date.now() })
   };
 }
 
-/**
- * Evaluates and auto-awards any newly satisfied Daily Missions for today (IST).
- */
 export function evaluateDailyMissions(state, { uid, now = Date.now() }) {
   const todayKey = getISTDateKey(now);
   const activityKey = `${uid}_${todayKey}`;
@@ -315,26 +293,54 @@ export function evaluateDailyMissions(state, { uid, now = Date.now() }) {
 }
 
 /**
- * Evaluates all badges against user's verified progress & streaks, unlocking and awarding bonus XP once.
+ * Evaluates all verified badges dynamically:
+ * - Every-10-levels milestones (10, 20, ..., 100 AND automatic 110, 120, 130... without limit!)
+ * - Unit completion badges (all published levels in that unit completed)
+ * - Advanced topic mastery badges (`all_specific_levels`)
+ * - Complete Language Mastery badges (`language_complete` across all published levels of a complete track)
+ * - Streak and Perfectionist badges
  */
 export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, now = Date.now() }) {
   const user = state.users[uid];
   if (!user) return [];
 
-  const catalog = Array.isArray(state.badges) && state.badges.length > 0 ? state.badges : INITIAL_BADGES;
+  const baseCatalog = getCompleteBadgeCatalog();
+  const stateBadges = Array.isArray(state.badges) ? state.badges : INITIAL_BADGES;
+
+  // Merge state/admin custom badges with dynamic unit badges
+  const mergedMap = new Map();
+  baseCatalog.forEach((b) => mergedMap.set(b.id, b));
+  stateBadges.forEach((b) => mergedMap.set(b.id, b));
 
   const userCompletedLevels = Object.values(state.userProgress || {}).filter(
     (p) => p.uid === uid && p.status === 'completed'
   );
   const completedCount = userCompletedLevels.length;
   const completedLevelIds = new Set(userCompletedLevels.map((p) => p.levelId));
+  const completedByLangAndLevel = new Set(
+    userCompletedLevels.map((p) => `${p.languageId || 'c'}::${p.levelId}`)
+  );
   const hasPerfect =
     latestLevelAccuracy === 100 ||
     userCompletedLevels.some((p) => Number(p.bestScore) === 100);
 
+  // Dynamically inject any 10-level milestone badges beyond 100 (110, 120, 130...) if reached!
+  const highestTenMultiple = Math.floor(completedCount / 10) * 10;
+  const coveredMilestones = new Set(
+    Array.from(mergedMap.values())
+      .filter((b) => b.conditionType === 'levels_completed')
+      .map((b) => Number(b.conditionValue))
+  );
+  for (let m = 10; m <= highestTenMultiple; m += 10) {
+    if (!coveredMilestones.has(m)) {
+      const dynBadge = buildDynamicTenLevelMilestoneBadge(m);
+      mergedMap.set(dynBadge.id, dynBadge);
+    }
+  }
+
   const newlyUnlocked = [];
 
-  for (const badge of catalog) {
+  for (const badge of mergedMap.values()) {
     const achievementKey = `${uid}_${badge.id}`;
     if (state.userAchievements[achievementKey]) continue;
 
@@ -343,17 +349,48 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
       case 'levels_completed':
         eligible = completedCount >= Number(badge.conditionValue);
         break;
+
       case 'specific_level':
         eligible = completedLevelIds.has(String(badge.conditionValue));
         break;
+
+      case 'all_specific_levels':
+        eligible =
+          Array.isArray(badge.conditionLevels) &&
+          badge.conditionLevels.length > 0 &&
+          badge.conditionLevels.every((lvlId) => completedLevelIds.has(String(lvlId)));
+        break;
+
+      case 'unit_complete': {
+        const langId = badge.conditionLanguageId || 'c';
+        const unitLevels = getLevelsForUnit(langId, badge.conditionUnitId);
+        eligible =
+          unitLevels.length > 0 &&
+          unitLevels.every((ul) => completedByLangAndLevel.has(`${langId}::${ul.id}`));
+        break;
+      }
+
+      case 'language_complete': {
+        const langId = badge.conditionLanguageId || 'c';
+        if (isLanguageCompleteCurriculumPublished(langId)) {
+          const allPubLevels = getPublishedLevelsForLanguage(langId);
+          eligible =
+            allPubLevels.length > 0 &&
+            allPubLevels.every((pl) => completedByLangAndLevel.has(`${langId}::${pl.id}`));
+        }
+        break;
+      }
+
       case 'perfect_level':
         eligible = hasPerfect;
         break;
+
       case 'streak_days':
         eligible =
           Math.max(Number(user.currentStreak) || 0, Number(user.longestStreak) || 0) >=
           Number(badge.conditionValue);
         break;
+
       default:
         eligible = false;
     }
@@ -364,7 +401,7 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
         sourceType: 'badge_bonus',
         sourceId: badge.id,
         amount: badge.bonusXP,
-        metadata: { badgeName: badge.name },
+        metadata: { badgeName: badge.name, category: badge.category },
         now,
       });
 
@@ -372,6 +409,14 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
         id: achievementKey,
         uid,
         badgeId: badge.id,
+        badgeSnapshot: {
+          name: badge.name,
+          description: badge.description,
+          icon: badge.icon,
+          tier: badge.tier,
+          category: badge.category,
+          bonusXP: badge.bonusXP,
+        },
         unlockedAt: now,
         bonusXpAwarded: tx.awarded,
       };
@@ -394,25 +439,58 @@ export function evaluateAndUnlockBadges(state, { uid, latestLevelAccuracy = 0, n
 }
 
 /**
- * Checks whether a level is unlocked for a user given ordered unit levels.
- * Level 1 (order === 1) is always available; Level N requires Level N-1 completed.
+ * Dynamic Sequential Level Unlock Check (Supports unlimited units & levels per language,
+ * AND preserves unlocked status for any level already completed prior to curriculum updates).
  */
-export function isLevelUnlocked(state, { uid, languageId, levelOrder, orderedLevels }) {
-  if (levelOrder <= 1) return true;
-  const prevLevel = orderedLevels.find((l) => Number(l.order) === Number(levelOrder) - 1);
+export function isLevelUnlocked(state, { uid, languageId = 'c', levelId = null, levelOrder, orderedLevels }) {
+  const courseLevels =
+    Array.isArray(orderedLevels) && orderedLevels.length > 0
+      ? orderedLevels
+      : getPublishedLevelsForLanguage(languageId);
+
+  let targetIdx = -1;
+  if (levelId) {
+    targetIdx = courseLevels.findIndex((l) => l.id === levelId);
+  }
+  if (targetIdx === -1 && levelOrder !== undefined) {
+    targetIdx = courseLevels.findIndex((l) => Number(l.order) === Number(levelOrder));
+  }
+
+  if (targetIdx <= 0) return true; // Level 1 of any language is always available
+
+  const targetLevel = courseLevels[targetIdx];
+  // Never re-lock a level the user already completed before a curriculum migration!
+  if (targetLevel && state.userProgress?.[`${uid}_${languageId}_${targetLevel.id}`]?.status === 'completed') {
+    return true;
+  }
+
+  const prevLevel = courseLevels[targetIdx - 1];
   if (!prevLevel) return true;
   const prevKey = `${uid}_${languageId}_${prevLevel.id}`;
   return state.userProgress?.[prevKey]?.status === 'completed';
 }
 
-/**
- * Processes a single verified question submission atomically.
- */
-export function processVerifiedQuestion(state, { uid, languageId, levelId, question, answer, orderedLevels, levelOrder, now = Date.now() }) {
+export function processVerifiedQuestion(
+  state,
+  { uid, languageId = 'c', levelId, question, answer, orderedLevels, levelOrder, now = Date.now() }
+) {
   if (!state.users[uid]) {
     throw new Error('Authenticated user not found.');
   }
-  if (!isLevelUnlocked(state, { uid, languageId, levelOrder, orderedLevels })) {
+  const fullCourseLevels =
+    Array.isArray(orderedLevels) && orderedLevels.length > 0
+      ? orderedLevels
+      : getPublishedLevelsForLanguage(languageId);
+
+  if (
+    !isLevelUnlocked(state, {
+      uid,
+      languageId,
+      levelId,
+      levelOrder,
+      orderedLevels: fullCourseLevels,
+    })
+  ) {
     throw new Error('This level is currently locked. Complete the preceding level first.');
   }
 
@@ -442,7 +520,6 @@ export function processVerifiedQuestion(state, { uid, languageId, levelId, quest
     now,
   });
 
-  // Update daily activity counters only on first-time claim so replaying 1 question 5x cannot farm missions
   if (!txResult.alreadyClaimed) {
     if (!state.dailyActivity[activityKey]) {
       state.dailyActivity[activityKey] = {
@@ -478,17 +555,50 @@ export function processVerifiedQuestion(state, { uid, languageId, levelId, quest
 }
 
 /**
- * Processes end-of-level completion attempt atomically.
- * Requires >= 80% accuracy to pass, unlock the next level, and award level/unit bonuses & badges.
+ * Processes end-of-level completion across dynamic multi-unit curricula.
+ * - Requires >= 80% accuracy to pass and unlock the next sequential level (within the unit or into the next unit!).
+ * - Awards +25 XP level bonus once.
+ * - Awards +100 XP unit bonus once when ALL published levels in `unitId` are completed.
+ * - Evaluates all every-10-level milestones, unit badges, advanced topic badges, and complete language mastery!
  */
 export function processVerifiedLevelCompletion(
   state,
-  { uid, languageId, unitId, level, orderedUnitLevels, correctCount, totalQuestions, now = Date.now() }
+  {
+    uid,
+    languageId = 'c',
+    unitId,
+    level,
+    orderedCourseLevels = null,
+    orderedUnitLevels = null,
+    correctCount,
+    totalQuestions,
+    now = Date.now(),
+  }
 ) {
   if (!state.users[uid]) {
     throw new Error('Authenticated user not found.');
   }
-  if (!isLevelUnlocked(state, { uid, languageId, levelOrder: level.order, orderedLevels: orderedUnitLevels })) {
+
+  const fullCourseLevels =
+    Array.isArray(orderedCourseLevels) && orderedCourseLevels.length > 0
+      ? orderedCourseLevels
+      : getPublishedLevelsForLanguage(languageId);
+
+  const resolvedUnitId = unitId || level.unitId;
+  const currentUnitLevels =
+    Array.isArray(orderedUnitLevels) && orderedUnitLevels.length > 0 && orderedUnitLevels.every((l) => l.unitId === resolvedUnitId)
+      ? orderedUnitLevels
+      : fullCourseLevels.filter((l) => l.unitId === resolvedUnitId);
+
+  if (
+    !isLevelUnlocked(state, {
+      uid,
+      languageId,
+      levelId: level.id,
+      levelOrder: level.order,
+      orderedLevels: fullCourseLevels,
+    })
+  ) {
     throw new Error('Cannot complete a locked level.');
   }
 
@@ -504,9 +614,10 @@ export function processVerifiedLevelCompletion(
   state.userProgress[progressKey] = {
     uid,
     languageId,
-    unitId,
+    unitId: resolvedUnitId,
     levelId: level.id,
     levelOrder: level.order,
+    stage: level.stage || 'beginner',
     status: passed || wasAlreadyCompleted ? 'completed' : 'in_progress',
     lastScore: accuracy,
     bestScore: Math.max(accuracy, Number(existing?.bestScore) || 0),
@@ -519,6 +630,8 @@ export function processVerifiedLevelCompletion(
 
   let levelBonusAwarded = 0;
   let unitBonusAwarded = 0;
+  let unitCompletedNow = false;
+  let courseCompletedNow = false;
   let streakResult = null;
   let missionsUnlocked = [];
   let badgesUnlocked = [];
@@ -527,9 +640,9 @@ export function processVerifiedLevelCompletion(
     const levelTx = applyIdempotentXP(state, {
       uid,
       sourceType: 'level_completion',
-      sourceId: level.id,
+      sourceId: `${languageId}_${level.id}`,
       amount: XP_REWARDS.level_completion,
-      metadata: { languageId, unitId, accuracy },
+      metadata: { languageId, unitId: resolvedUnitId, accuracy },
       now,
     });
     levelBonusAwarded = levelTx.awarded;
@@ -551,20 +664,31 @@ export function processVerifiedLevelCompletion(
       };
     }
 
-    // Check if every level in this unit is now completed
-    const allUnitCompleted = orderedUnitLevels.every(
-      (ul) => state.userProgress[`${uid}_${languageId}_${ul.id}`]?.status === 'completed'
-    );
+    // Check if every published level in THIS unit is now completed
+    const allUnitCompleted =
+      currentUnitLevels.length > 0 &&
+      currentUnitLevels.every(
+        (ul) => state.userProgress[`${uid}_${languageId}_${ul.id}`]?.status === 'completed'
+      );
+
     if (allUnitCompleted) {
+      unitCompletedNow = true;
       const unitTx = applyIdempotentXP(state, {
         uid,
         sourceType: 'unit_completion',
-        sourceId: unitId,
+        sourceId: `${languageId}_${resolvedUnitId}`,
         amount: XP_REWARDS.unit_completion,
-        metadata: { languageId, unitId },
+        metadata: { languageId, unitId: resolvedUnitId },
         now,
       });
       unitBonusAwarded = unitTx.awarded;
+    }
+
+    // Check dynamic full-course completion (based strictly on published curriculum — NO hardcoded level 10 or 20!)
+    if (isLanguageCompleteCurriculumPublished(languageId) && fullCourseLevels.length > 0) {
+      courseCompletedNow = fullCourseLevels.every(
+        (cl) => state.userProgress[`${uid}_${languageId}_${cl.id}`]?.status === 'completed'
+      );
     }
 
     streakResult = recordQualifyingStreakActivity(state, { uid, now });
@@ -576,7 +700,6 @@ export function processVerifiedLevelCompletion(
     });
   }
 
-  // Update public profile completed levels count
   const completedCount = Object.values(state.userProgress).filter(
     (p) => p.uid === uid && p.status === 'completed'
   ).length;
@@ -591,6 +714,8 @@ export function processVerifiedLevelCompletion(
     wasAlreadyCompleted,
     levelBonusAwarded,
     unitBonusAwarded,
+    unitCompletedNow,
+    courseCompletedNow,
     streakResult,
     missionsUnlocked,
     badgesUnlocked,
@@ -598,10 +723,6 @@ export function processVerifiedLevelCompletion(
   };
 }
 
-/**
- * Computes Global, Weekly (Asia/Kolkata Monday-to-Sunday), or Friends Leaderboards
- * strictly from verified XP transactions with deterministic tie-breaking.
- */
 export function computeLeaderboardRankings(
   state,
   { boardType = 'global', friendsScope = 'global', currentUid = null, page = 1, pageSize = 20, now = Date.now() }
@@ -610,7 +731,6 @@ export function computeLeaderboardRankings(
   const useWeekly =
     boardType === 'weekly' || (boardType === 'friends' && friendsScope === 'weekly');
 
-  // Aggregate verified XP per user directly from verified xpTransactions ledger
   const ledgerTotals = {};
   const ledgerLastTimestamp = {};
 
@@ -627,7 +747,6 @@ export function computeLeaderboardRankings(
     ledgerLastTimestamp[uid] = Math.max(ledgerLastTimestamp[uid] || 0, Number(tx.createdAt) || 0);
   }
 
-  // Filter eligible users (for 'friends' board, include currentUid + accepted friends)
   let allowedUids = null;
   if (boardType === 'friends') {
     allowedUids = new Set();
@@ -664,11 +783,6 @@ export function computeLeaderboardRankings(
     };
   });
 
-  // Deterministic Tie-Breaking Sort:
-  // 1. Verified XP descending
-  // 2. Earliest timestamp reaching that XP ascending
-  // 3. Higher completedLevelsCount descending
-  // 4. Lexical uid ascending
   entries.sort((a, b) => {
     if (b.xp !== a.xp) return b.xp - a.xp;
     if (a.lastXpAt !== b.lastXpAt) return a.lastXpAt - b.lastXpAt;

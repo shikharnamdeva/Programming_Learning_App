@@ -1,13 +1,6 @@
 /**
  * Unified Backend Service Layer (Firebase Cloud / Emulator + Local Persistent Sandbox)
- *
- * Security & Integrity Principles:
- * - In Firebase mode: Authentication uses Firebase Auth; privileged XP/level/badge/admin mutations
- *   execute exclusively through Firebase Cloud Functions (`httpsCallable`), while Firestore Security Rules
- *   block direct client manipulation of XP, transactions, badges, or admin roles.
- * - In Local Sandbox mode (when Firebase .env credentials are not configured): Runs the exact same
- *   transactional `gameEngine.js` ledger rules against persistent local storage so all features can be
- *   tested end-to-end without faking external cloud connectivity.
+ * Includes non-destructive backward-compatible schema migration (v2 -> v3) and dynamic multi-unit Admin CRUD.
  */
 
 import {
@@ -44,6 +37,10 @@ import { getISTDateKey, getISTWeekWindow } from '../lib/timezone';
 import { INITIAL_LANGUAGES } from '../data/languages';
 import { INITIAL_BADGES } from '../data/badges';
 import {
+  registerDynamicAdditionsGetter,
+  getCompleteBadgeCatalog,
+} from '../data/curriculum';
+import {
   applyIdempotentXP,
   processVerifiedQuestion,
   processVerifiedLevelCompletion,
@@ -78,18 +75,76 @@ function resolveAvatar(avatarId = 'cyber-fox') {
   return AVATAR_PRESETS.find((a) => a.id === avatarId) || AVATAR_PRESETS[0];
 }
 
+const UNIT2_MIGRATED_LEVEL_IDS = new Set([
+  'c_level_06',
+  'c_level_07',
+  'c_level_08',
+  'c_level_09',
+  'c_level_10',
+]);
+
+/**
+ * Non-destructive backward-compatible schema migration (v2 -> v3).
+ * Preserves 100% of existing users, credentials, XP transactions, streaks, achievements, and progress!
+ */
+export function migrateSandboxSchema(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+
+  const migrated = { ...parsed };
+  migrated.credentials = migrated.credentials || {};
+  migrated.users = migrated.users || {};
+  migrated.publicProfiles = migrated.publicProfiles || {};
+  migrated.userProgress = migrated.userProgress || {};
+  migrated.userAchievements = migrated.userAchievements || {};
+  migrated.xpTransactions = migrated.xpTransactions || {};
+  migrated.dailyActivity = migrated.dailyActivity || {};
+  migrated.dailyMissions = migrated.dailyMissions || {};
+  migrated.friendships = migrated.friendships || {};
+  migrated.customLanguages = Array.isArray(migrated.customLanguages) ? migrated.customLanguages : [];
+  migrated.customUnits = Array.isArray(migrated.customUnits) ? migrated.customUnits : [];
+  migrated.customLevels = Array.isArray(migrated.customLevels) ? migrated.customLevels : [];
+  migrated.customQuestions = Array.isArray(migrated.customQuestions) ? migrated.customQuestions : [];
+  migrated.contentReports = Array.isArray(migrated.contentReports) ? migrated.contentReports : [];
+
+  // Merge newly added built-in badges (90-level milestone, advanced topic badges, language mastery) without losing custom ones
+  const badgeMap = new Map();
+  INITIAL_BADGES.forEach((b) => badgeMap.set(b.id, b));
+  if (Array.isArray(migrated.badges)) {
+    migrated.badges.forEach((b) => {
+      if (!badgeMap.has(b.id)) {
+        badgeMap.set(b.id, b);
+      }
+    });
+  }
+  migrated.badges = Array.from(badgeMap.values());
+
+  // Remap unitId on legacy c_level_06..c_level_10 progress records (now in c_unit_02) without altering completion status or scores
+  Object.keys(migrated.userProgress).forEach((key) => {
+    const prog = migrated.userProgress[key];
+    if (prog && prog.languageId === 'c' && UNIT2_MIGRATED_LEVEL_IDS.has(prog.levelId) && prog.unitId === 'c_unit_01') {
+      migrated.userProgress[key] = {
+        ...prog,
+        unitId: 'c_unit_02',
+      };
+    }
+  });
+
+  migrated.version = 3;
+  return migrated;
+}
+
 function createInitialSandboxState(now = Date.now()) {
   const state = {
-    version: 2,
-    credentials: {}, // uid -> { email, passwordHash, isAdminClaim }
-    users: {}, // uid -> private profile
-    publicProfiles: {}, // uid -> public leaderboard-safe profile
-    userProgress: {}, // uid_lang_levelId -> progress doc
-    userAchievements: {}, // uid_badgeId -> achievement doc
-    xpTransactions: {}, // txId -> verified transaction doc
-    dailyActivity: {}, // uid_YYYY-MM-DD -> daily stats
-    dailyMissions: {}, // uid_YYYY-MM-DD_missionId -> completion doc
-    friendships: {}, // pairKey -> { id, requesterUid, recipientUid, status, createdAt }
+    version: 3,
+    credentials: {},
+    users: {},
+    publicProfiles: {},
+    userProgress: {},
+    userAchievements: {},
+    xpTransactions: {},
+    dailyActivity: {},
+    dailyMissions: {},
+    friendships: {},
     customLanguages: [],
     customUnits: [],
     customLevels: [],
@@ -98,7 +153,6 @@ function createInitialSandboxState(now = Date.now()) {
     contentReports: [],
   };
 
-  // Seed realistic peer learners with genuine verified XP transaction histories
   const weekWindow = getISTWeekWindow(now);
   const inCurrentWeekTs = Math.min(now - 3600 * 1000, weekWindow.endTimestampMs - 10000);
   const previousWeekTs = weekWindow.startTimestampMs - 3 * 24 * 3600 * 1000;
@@ -110,8 +164,8 @@ function createInitialSandboxState(now = Date.now()) {
       email: 'aarav@learners.codequest.dev',
       avatarId: 'pixel-dragon',
       streak: 14,
-      completedLevels: 8,
-      historicalXP: 320,
+      completedLevels: 22,
+      historicalXP: 640,
       weeklyXP: 165,
       previousRank: 2,
     },
@@ -121,8 +175,8 @@ function createInitialSandboxState(now = Date.now()) {
       email: 'ananya@learners.codequest.dev',
       avatarId: 'code-falcon',
       streak: 11,
-      completedLevels: 7,
-      historicalXP: 290,
+      completedLevels: 18,
+      historicalXP: 510,
       weeklyXP: 185,
       previousRank: 1,
     },
@@ -132,8 +186,8 @@ function createInitialSandboxState(now = Date.now()) {
       email: 'rohan@learners.codequest.dev',
       avatarId: 'cyber-fox',
       streak: 9,
-      completedLevels: 6,
-      historicalXP: 215,
+      completedLevels: 13,
+      historicalXP: 320,
       weeklyXP: 120,
       previousRank: 3,
     },
@@ -143,8 +197,8 @@ function createInitialSandboxState(now = Date.now()) {
       email: 'priya@learners.codequest.dev',
       avatarId: 'quantum-owl',
       streak: 6,
-      completedLevels: 4,
-      historicalXP: 140,
+      completedLevels: 8,
+      historicalXP: 160,
       weeklyXP: 95,
       previousRank: 5,
     },
@@ -154,7 +208,7 @@ function createInitialSandboxState(now = Date.now()) {
       email: 'kabir@learners.codequest.dev',
       avatarId: 'astro-bot',
       streak: 4,
-      completedLevels: 3,
+      completedLevels: 5,
       historicalXP: 95,
       weeklyXP: 70,
       previousRank: 4,
@@ -165,7 +219,7 @@ function createInitialSandboxState(now = Date.now()) {
       email: 'meera@learners.codequest.dev',
       avatarId: 'phoenix-dev',
       streak: 2,
-      completedLevels: 1,
+      completedLevels: 2,
       historicalXP: 30,
       weeklyXP: 45,
       previousRank: 6,
@@ -197,7 +251,7 @@ function createInitialSandboxState(now = Date.now()) {
       currentStreak: p.streak,
       longestStreak: p.streak,
       completedLevelsCount: p.completedLevels,
-      badgesCount: p.completedLevels >= 5 ? 2 : 1,
+      badgesCount: Math.max(1, Math.floor(p.completedLevels / 5)),
       previousRank: p.previousRank,
       createdAt: previousWeekTs - idx * 86400000,
     };
@@ -222,7 +276,6 @@ function createInitialSandboxState(now = Date.now()) {
     }
   });
 
-  // Seed initial documented Sandbox Administrator account (cannot be self-assigned via editable profile fields)
   const adminUid = 'sandbox_root_admin';
   const adminEmail = 'admin@codequest.local';
   const adminAv = resolveAvatar('astro-bot');
@@ -279,18 +332,28 @@ export function loadSandboxDB() {
       return fresh;
     }
     const parsed = JSON.parse(raw);
-    if (!parsed || parsed.version !== 2) {
+    if (!parsed || typeof parsed !== 'object') {
       const fresh = createInitialSandboxState();
       localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(fresh));
       return fresh;
     }
-    return parsed;
+    if (parsed.version === 2) {
+      const upgraded = migrateSandboxSchema(parsed);
+      localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(upgraded));
+      return upgraded;
+    }
+    if (parsed.version === 3) {
+      return parsed;
+    }
+    const fresh = createInitialSandboxState();
+    localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(fresh));
+    return fresh;
   } catch {
     return createInitialSandboxState();
   }
 }
 
-function saveSandboxDB(state) {
+export function saveSandboxDB(state) {
   localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(state));
 }
 
@@ -305,11 +368,10 @@ function sanitizeUsername(raw = '') {
   return String(raw)
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_]/g, '')
-    .slice(0, 22);
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 28);
 }
 
-// Auth listeners registry for Local Sandbox mode
 const sandboxAuthListeners = new Set();
 
 function notifySandboxAuthListeners() {
@@ -321,9 +383,29 @@ function notifySandboxAuthListeners() {
   sandboxAuthListeners.forEach((cb) => cb(payload));
 }
 
-/**
- * Subscribe to authentication session changes (works seamlessly across Firebase & Local Sandbox).
- */
+export function getDynamicCatalogAdditions() {
+  if (isFirebaseConfigured) {
+    return {
+      customLanguages: [],
+      customUnits: [],
+      customLevels: [],
+      customQuestions: [],
+      badges: INITIAL_BADGES,
+    };
+  }
+  const db = loadSandboxDB();
+  return {
+    customLanguages: db.customLanguages || [],
+    customUnits: db.customUnits || [],
+    customLevels: db.customLevels || [],
+    customQuestions: db.customQuestions || [],
+    badges: db.badges?.length ? db.badges : INITIAL_BADGES,
+  };
+}
+
+// Wire dynamic additions into curriculum registry
+registerDynamicAdditionsGetter(getDynamicCatalogAdditions);
+
 export function subscribeToAuthChanges(callback) {
   if (isFirebaseConfigured && firebaseAuth) {
     return onAuthStateChanged(firebaseAuth, async (fbUser) => {
@@ -338,7 +420,6 @@ export function subscribeToAuthChanges(callback) {
         if (userSnap.exists()) {
           callback({ uid: fbUser.uid, ...userSnap.data(), isAdmin });
         } else {
-          // Auto-provision initial profile if Google login happened for first time
           const av = resolveAvatar('cyber-fox');
           const fallbackUsername =
             sanitizeUsername(fbUser.displayName || fbUser.email?.split('@')[0]) ||
@@ -389,9 +470,6 @@ export function subscribeToAuthChanges(callback) {
   };
 }
 
-/**
- * Register a new user account with unique username, email, password, and avatar.
- */
 export async function registerAccount({ email, password, username, avatarId = 'cyber-fox' }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanUsername = sanitizeUsername(username);
@@ -408,7 +486,6 @@ export async function registerAccount({ email, password, username, avatarId = 'c
   const av = resolveAvatar(avatarId);
 
   if (isFirebaseConfigured && firebaseAuth) {
-    // Check username uniqueness in publicProfiles
     const q = query(
       collection(firebaseDb, 'publicProfiles'),
       where('username', '==', cleanUsername),
@@ -454,7 +531,6 @@ export async function registerAccount({ email, password, username, avatarId = 'c
     return { ...userDoc, createdAt: Date.now(), isAdmin: false };
   }
 
-  // Local Persistent Sandbox Mode
   const db = loadSandboxDB();
   const emailTaken = Object.values(db.credentials).some((c) => c.email === cleanEmail);
   if (emailTaken) {
@@ -511,9 +587,6 @@ export async function registerAccount({ email, password, username, avatarId = 'c
   return { ...db.users[uid], isAdmin: false };
 }
 
-/**
- * Sign in with email and password.
- */
 export async function loginWithEmail({ email, password }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !password) {
@@ -545,9 +618,6 @@ export async function loginWithEmail({ email, password }) {
   };
 }
 
-/**
- * Sign in with Google OAuth (Firebase Popup when configured; clear error notice when Firebase is unconfigured).
- */
 export async function loginWithGoogle() {
   if (!isFirebaseConfigured || !firebaseAuth || !googleProvider) {
     throw new Error(
@@ -563,9 +633,6 @@ export async function loginWithGoogle() {
   };
 }
 
-/**
- * Request a password reset email (or verify account existence in Sandbox mode).
- */
 export async function requestPasswordReset(email) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -593,9 +660,6 @@ export async function requestPasswordReset(email) {
   };
 }
 
-/**
- * Log out current user.
- */
 export async function logoutAccount() {
   if (isFirebaseConfigured && firebaseAuth) {
     await signOut(firebaseAuth);
@@ -605,10 +669,6 @@ export async function logoutAccount() {
   notifySandboxAuthListeners();
 }
 
-/**
- * Update permitted user profile fields ONLY (username, avatarId, selectedLanguage, dailyGoalXP, notifications).
- * Explicitly ignores any attempt to pass totalXP, currentStreak, role, or isAdmin.
- */
 export async function updatePermittedUserProfile(uid, updates = {}) {
   if (!uid) throw new Error('Unauthorized.');
 
@@ -687,9 +747,6 @@ export async function updatePermittedUserProfile(uid, updates = {}) {
   return { ...db.users[uid] };
 }
 
-/**
- * Fetch complete learner dashboard & progress snapshot for the signed-in user ONLY.
- */
 export async function fetchLearnerSnapshot(uid) {
   if (!uid) throw new Error('Authentication required.');
 
@@ -704,7 +761,7 @@ export async function fetchLearnerSnapshot(uid) {
             collection(firebaseDb, 'xpTransactions'),
             where('uid', '==', uid),
             orderBy('createdAt', 'desc'),
-            limit(50)
+            limit(80)
           )
         ),
         getDocs(query(collection(firebaseDb, 'dailyActivity'), where('uid', '==', uid))),
@@ -796,9 +853,6 @@ export async function fetchLearnerSnapshot(uid) {
   };
 }
 
-/**
- * Authoritative Question Answer Submission.
- */
 export async function submitVerifiedQuestionAnswer({
   uid,
   languageId,
@@ -837,15 +891,13 @@ export async function submitVerifiedQuestionAnswer({
   return result;
 }
 
-/**
- * Authoritative Level Completion Submission.
- */
 export async function submitVerifiedLevelCompletion({
   uid,
   languageId,
   unitId,
   level,
-  orderedUnitLevels,
+  orderedCourseLevels = null,
+  orderedUnitLevels = null,
   correctCount,
   totalQuestions,
 }) {
@@ -855,7 +907,7 @@ export async function submitVerifiedLevelCompletion({
     const fn = httpsCallable(firebaseFunctions, 'completeLevel');
     const response = await fn({
       languageId,
-      unitId,
+      unitId: unitId || level.unitId,
       levelId: level.id,
       correctCount,
       totalQuestions,
@@ -867,8 +919,9 @@ export async function submitVerifiedLevelCompletion({
   const result = processVerifiedLevelCompletion(db, {
     uid,
     languageId,
-    unitId,
+    unitId: unitId || level.unitId,
     level,
+    orderedCourseLevels,
     orderedUnitLevels,
     correctCount,
     totalQuestions,
@@ -879,15 +932,10 @@ export async function submitVerifiedLevelCompletion({
   return result;
 }
 
-/**
- * Record a backend-verified Coding Challenge pass (+20 XP idempotently).
- * Only called after the isolated code execution backend verifies all test cases passed.
- */
 export async function recordVerifiedCodingChallengePass({ uid, challengeId, languageId = 'c' }) {
   if (!uid || !challengeId) throw new Error('Invalid coding challenge submission.');
 
   if (isFirebaseConfigured && firebaseFunctions) {
-    // In Cloud Functions mode, `submitCodingChallenge` executes Judge0 & awards XP in one server call
     return null;
   }
 
@@ -922,9 +970,6 @@ export async function recordVerifiedCodingChallengePass({ uid, challengeId, lang
   };
 }
 
-/**
- * Fetch Global, Weekly (Asia/Kolkata Monday-to-Sunday), or Friends Leaderboards.
- */
 export async function fetchLeaderboard({
   boardType = 'global',
   friendsScope = 'global',
@@ -949,9 +994,6 @@ export async function fetchLeaderboard({
   });
 }
 
-/**
- * Friends Management (Send Friend Request by username, Accept Request, Remove Friend).
- */
 export async function sendFriendRequestByUsername({ uid, targetUsername }) {
   if (!uid) throw new Error('Authentication required.');
   const cleanTarget = sanitizeUsername(targetUsername);
@@ -976,8 +1018,6 @@ export async function sendFriendRequestByUsername({ uid, targetUsername }) {
     throw new Error(`You are already friends with @${targetProfile.username}.`);
   }
 
-  // Seeded peer learners auto-accept so learners can immediately test the Friends Leaderboard;
-  // real local accounts stay 'pending' until the recipient accepts!
   const autoAcceptPeer = targetProfile.uid.startsWith('peer_');
   db.friendships[pairKey] = {
     id: pairKey,
@@ -1019,29 +1059,6 @@ export async function respondToFriendRequest({ uid, friendshipId, accept = true 
   return { ok: true };
 }
 
-/**
- * Dynamic Curriculum & Admin Management Operations (RBAC Protected).
- */
-export function getDynamicCatalogAdditions() {
-  if (isFirebaseConfigured) {
-    return {
-      customLanguages: [],
-      customUnits: [],
-      customLevels: [],
-      customQuestions: [],
-      badges: INITIAL_BADGES,
-    };
-  }
-  const db = loadSandboxDB();
-  return {
-    customLanguages: db.customLanguages || [],
-    customUnits: db.customUnits || [],
-    customLevels: db.customLevels || [],
-    customQuestions: db.customQuestions || [],
-    badges: db.badges?.length ? db.badges : INITIAL_BADGES,
-  };
-}
-
 function assertSandboxAdmin(db, uid) {
   if (!uid || !db.credentials[uid]?.isAdminClaim) {
     throw new Error('Forbidden: Server-verified Administrator privileges required.');
@@ -1065,6 +1082,7 @@ export async function fetchAdminOverview(uid) {
     avatarEmoji: u.avatarEmoji,
     totalXP: u.totalXP,
     currentStreak: u.currentStreak,
+    selectedLanguage: u.selectedLanguage || 'c',
     completedLevelsCount: db.publicProfiles[u.uid]?.completedLevelsCount || 0,
     badgesCount: db.publicProfiles[u.uid]?.badgesCount || 0,
     isAdmin: Boolean(db.credentials[u.uid]?.isAdminClaim),
@@ -1076,11 +1094,98 @@ export async function fetchAdminOverview(uid) {
     totalTransactions: Object.keys(db.xpTransactions).length,
     totalVerifiedXP: Object.values(db.xpTransactions).reduce((acc, t) => acc + (Number(t.amount) || 0), 0),
     customLanguages: db.customLanguages || [],
+    customUnits: db.customUnits || [],
     customLevels: db.customLevels || [],
     customQuestions: db.customQuestions || [],
-    badges: db.badges || INITIAL_BADGES,
+    badges: getCompleteBadgeCatalog(),
     contentReports: db.contentReports || [],
   };
+}
+
+export async function adminCreateCustomUnit(uid, unitPayload) {
+  if (isFirebaseConfigured && firebaseFunctions) {
+    const fn = httpsCallable(firebaseFunctions, 'adminManageContent');
+    const res = await fn({ action: 'upsertUnit', payload: unitPayload });
+    return res.data;
+  }
+
+  const db = loadSandboxDB();
+  assertSandboxAdmin(db, uid);
+
+  const id = sanitizeUsername(unitPayload.id || `${unitPayload.languageId}_unit_${Date.now()}`);
+  if (!unitPayload.languageId || !unitPayload.title) {
+    throw new Error('Language ID and Unit Title are required.');
+  }
+
+  const created = {
+    id,
+    languageId: String(unitPayload.languageId).trim(),
+    order: Number(unitPayload.order) || 99,
+    stage: unitPayload.stage || 'beginner',
+    status: unitPayload.status === 'draft' ? 'draft' : 'published',
+    title: String(unitPayload.title).trim(),
+    description: String(unitPayload.description || 'Structured learning unit.').trim(),
+    unitBonusXP: Math.max(0, Number(unitPayload.unitBonusXP) || 100),
+    createdAt: Date.now(),
+  };
+
+  const idx = (db.customUnits || []).findIndex((u) => u.id === id);
+  if (idx >= 0) db.customUnits[idx] = created;
+  else db.customUnits = [...(db.customUnits || []), created];
+
+  saveSandboxDB(db);
+  return created;
+}
+
+export async function adminCreateCustomLevel(uid, levelPayload) {
+  if (isFirebaseConfigured && firebaseFunctions) {
+    const fn = httpsCallable(firebaseFunctions, 'adminManageContent');
+    const res = await fn({ action: 'upsertLevel', payload: levelPayload });
+    return res.data;
+  }
+
+  const db = loadSandboxDB();
+  assertSandboxAdmin(db, uid);
+
+  if (!levelPayload.languageId || !levelPayload.unitId || !levelPayload.title) {
+    throw new Error('Language ID, Unit ID, and Level Title are required.');
+  }
+
+  const id = sanitizeUsername(levelPayload.id || `${levelPayload.languageId}_lvl_${Date.now()}`);
+  const created = {
+    id,
+    languageId: String(levelPayload.languageId).trim(),
+    unitId: String(levelPayload.unitId).trim(),
+    unitOrder: Number(levelPayload.unitOrder) || 99,
+    stage: levelPayload.stage || 'beginner',
+    status: levelPayload.status === 'published' ? 'published' : 'draft',
+    title: String(levelPayload.title).trim(),
+    subtitle: String(levelPayload.subtitle || '').trim(),
+    topic: String(levelPayload.topic || levelPayload.title).trim(),
+    subtopics: Array.isArray(levelPayload.subtopics) ? levelPayload.subtopics : [],
+    estimatedMinutes: Number(levelPayload.estimatedMinutes) || 15,
+    objectives: Array.isArray(levelPayload.objectives) && levelPayload.objectives.length
+      ? levelPayload.objectives
+      : ['Master the concepts and interactive exercises in this level.'],
+    concepts: Array.isArray(levelPayload.concepts) && levelPayload.concepts.length
+      ? levelPayload.concepts
+      : [{ heading: levelPayload.title, body: levelPayload.subtitle || 'Concept overview.', code: '' }],
+    realWorldApplication: String(levelPayload.realWorldApplication || '').trim(),
+    questions: Array.isArray(levelPayload.questions) ? levelPayload.questions : [],
+    createdAt: Date.now(),
+  };
+
+  // Prevent publishing superficial levels with fewer than 10 exercises (Section 8 quality rule!)
+  if (created.status === 'published' && created.questions.length < 10) {
+    throw new Error('Published levels require at least 10 verified interactive exercises. Save as "draft" while authoring questions.');
+  }
+
+  const idx = (db.customLevels || []).findIndex((l) => l.id === id);
+  if (idx >= 0) db.customLevels[idx] = created;
+  else db.customLevels = [...(db.customLevels || []), created];
+
+  saveSandboxDB(db);
+  return created;
 }
 
 export async function adminCreateCustomQuestion(uid, questionPayload) {
@@ -1140,10 +1245,8 @@ export async function adminCreateCustomLanguage(uid, langPayload) {
     icon: langPayload.icon || '💻',
     accent: 'from-purple-500 to-cyan-500',
     status: langPayload.status || 'coming_soon',
-    difficulty: langPayload.difficulty || 'Beginner',
-    unitsCount: 1,
-    levelsCount: 10,
-    exercisesCount: 100,
+    hasFullAdvancedSyllabusPublished: false,
+    difficulty: langPayload.difficulty || 'Beginner to Advanced',
     judge0LanguageId: Number(langPayload.judge0LanguageId) || null,
     monacoLanguage: id,
     defaultStarterCode: '// Write your code here\n',
@@ -1172,14 +1275,13 @@ export async function adminUpsertBadge(uid, badgePayload) {
     description: String(badgePayload.description || '').trim(),
     icon: badgePayload.icon || '🏅',
     tier: badgePayload.tier || 'gold',
-    category: badgePayload.category || 'progression',
+    category: badgePayload.category || 'milestone',
     conditionType: badgePayload.conditionType || 'levels_completed',
     conditionValue:
       badgePayload.conditionType === 'specific_level'
         ? String(badgePayload.conditionValue)
         : Number(badgePayload.conditionValue) || 1,
     bonusXP: Math.max(0, Number(badgePayload.bonusXP) || 25),
-    availableInRelease: true,
   };
 
   const existingIdx = (db.badges || []).findIndex((b) => b.id === id);

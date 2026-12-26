@@ -1,0 +1,253 @@
+/**
+ * Expanded C Coding Playground Challenges (Beginner -> Intermediate -> Advanced Capstone)
+ * Linked directly across Units 1 through 9.
+ */
+
+import { C_CODING_CHALLENGES as BASE_10_CHALLENGES } from '../level10_boss';
+
+const ADVANCED_C_CHALLENGES = [
+  {
+    id: 'c_challenge_11',
+    levelId: 'c_level_11',
+    order: 11,
+    stage: 'beginner',
+    languageId: 'c',
+    title: 'Quest 11: Iterative Factorial Engine',
+    difficulty: 'easy',
+    xpReward: 20,
+    description:
+      'Read an integer `n` (`0 <= n <= 12`) and print `n!` (`1 * 2 * ... * n`, with `0! = 1`) using a loop.',
+    constraints: ['0 <= n <= 12'],
+    starterCode: `#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf("%d", &n) != 1) return 1;\n    long long fact = 1;\n    // Multiply 1..n into fact and print with %lld\n    \n    return 0;\n}\n`,
+    sampleInput: '5',
+    sampleOutput: '120',
+    publicTestCases: [
+      { id: 'tc1', input: '5', expectedOutput: '120' },
+      { id: 'tc2', input: '0', expectedOutput: '1' },
+    ],
+  },
+  {
+    id: 'c_challenge_12',
+    levelId: 'c_level_12',
+    order: 12,
+    stage: 'beginner',
+    languageId: 'c',
+    title: 'Quest 12: Right-Triangle Star Matrix',
+    difficulty: 'easy',
+    xpReward: 20,
+    description:
+      'Read integer `n` (`1 <= n <= 10`) and print an `n`-row right triangle where row `i` (`1..n`) has `i` asterisks `*` followed by a newline.',
+    constraints: ['1 <= n <= 10'],
+    starterCode: `#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf("%d", &n) != 1) return 1;\n    // Use nested loops to print row i with i stars\n    \n    return 0;\n}\n`,
+    sampleInput: '3',
+    sampleOutput: '*\n**\n***',
+    publicTestCases: [
+      { id: 'tc1', input: '3', expectedOutput: '*\n**\n***' },
+    ],
+  },
+  {
+    id: 'c_challenge_13',
+    levelId: 'c_level_13',
+    order: 13,
+    stage: 'beginner',
+    languageId: 'c',
+    title: 'Quest 13: Modular Prime Verifier Function',
+    difficulty: 'medium',
+    xpReward: 20,
+    description:
+      'Write a helper function `int isPrime(int n)` and read integer `n`. Print `PRIME` if `n >= 2` has no divisors in `2 .. sqrt(n)`, otherwise print `NOT_PRIME`.',
+    constraints: ['-1000 <= n <= 1000000'],
+    starterCode: `#include <stdio.h>\n\nint isPrime(int n) {\n    // Return 1 if prime, 0 otherwise\n    return 0;\n}\n\nint main(void) {\n    int n = 0;\n    if (scanf("%d", &n) != 1) return 1;\n    printf("%s\\n", isPrime(n) ? "PRIME" : "NOT_PRIME");\n    return 0;\n}\n`,
+    sampleInput: '29',
+    sampleOutput: 'PRIME',
+    publicTestCases: [
+      { id: 'tc1', input: '29', expectedOutput: 'PRIME' },
+      { id: 'tc2', input: '1', expectedOutput: 'NOT_PRIME' },
+    ],
+  },
+  {
+    id: 'c_challenge_14',
+    levelId: 'c_level_14',
+    order: 14,
+    stage: 'beginner',
+    languageId: 'c',
+    title: 'Quest 14: Array Maximum & Sum Scanner',
+    difficulty: 'medium',
+    xpReward: 20,
+    description:
+      'Read `n` (`1 <= n <= 100`), followed by `n` space-separated integers. Print `<max> <sum>` separated by a single space.',
+    constraints: ['1 <= n <= 100, -100000 <= a[i] <= 100000'],
+    starterCode: `#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf("%d", &n) != 1 || n <= 0) return 1;\n    // Read n integers, track max and 64-bit sum, print "<max> <sum>\\n"\n    \n    return 0;\n}\n`,
+    sampleInput: '4\n3 9 -2 7',
+    sampleOutput: '9 17',
+    publicTestCases: [
+      { id: 'tc1', input: '4\n3 9 -2 7', expectedOutput: '9 17' },
+    ],
+  },
+  {
+    id: 'c_challenge_15',
+    levelId: 'c_level_16',
+    order: 15,
+    stage: 'intermediate',
+    languageId: 'c',
+    title: 'Quest 15: Recursive Euclidean GCD',
+    difficulty: 'medium',
+    xpReward: 20,
+    description:
+      'Implement recursive `long long gcd(long long a, long long b)` and print the greatest common divisor of two positive integers read from stdin.',
+    constraints: ['1 <= a, b <= 10^12'],
+    starterCode: `#include <stdio.h>\n\nlong long gcd(long long a, long long b) {\n    // Base case b == 0, else recurse gcd(b, a % b)\n    return 1;\n}\n\nint main(void) {\n    long long a = 0, b = 0;\n    if (scanf("%lld %lld", &a, &b) != 2) return 1;\n    printf("%lld\\n", gcd(a, b));\n    return 0;\n}\n`,
+    sampleInput: '48 18',
+    sampleOutput: '6',
+    publicTestCases: [
+      { id: 'tc1', input: '48 18', expectedOutput: '6' },
+      { id: 'tc2', input: '17 13', expectedOutput: '1' },
+    ],
+  },
+  {
+    id: 'c_challenge_16',
+    levelId: 'c_level_18',
+    order: 16,
+    stage: 'intermediate',
+    languageId: 'c',
+    title: 'Quest 16: In-Place Pointer Array Reversal',
+    difficulty: 'medium',
+    xpReward: 20,
+    description:
+      'Read `n` (`1 <= n <= 100`) and `n` integers. Reverse the array in-place using two pointers `int *left` and `int *right`, then print the space-separated elements.',
+    constraints: ['1 <= n <= 100'],
+    starterCode: `#include <stdio.h>\n\nvoid reverseViaPointers(int *arr, int n) {\n    // Swap *left and *right while left < right\n}\n\nint main(void) {\n    int n = 0, a[100];\n    if (scanf("%d", &n) != 1) return 1;\n    for (int i = 0; i < n; i++) scanf("%d", &a[i]);\n    reverseViaPointers(a, n);\n    for (int i = 0; i < n; i++) printf("%d%s", a[i], (i + 1 == n) ? "" : " ");\n    printf("\\n");\n    return 0;\n}\n`,
+    sampleInput: '4\n10 20 30 40',
+    sampleOutput: '40 30 20 10',
+    publicTestCases: [
+      { id: 'tc1', input: '4\n10 20 30 40', expectedOutput: '40 30 20 10' },
+    ],
+  },
+  {
+    id: 'c_challenge_17',
+    levelId: 'c_level_20',
+    order: 17,
+    stage: 'intermediate',
+    languageId: 'c',
+    title: 'Quest 17: C String Palindrome Checker',
+    difficulty: 'medium',
+    xpReward: 20,
+    description:
+      'Read a single word (`<= 120` chars) and print `PALINDROME` if it reads identically forward and backward (case-sensitive), else `NO`.',
+    constraints: ['1 <= strlen(word) <= 120'],
+    starterCode: `#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char word[128];\n    if (scanf("%127s", word) != 1) return 1;\n    // Compare characters from both ends\n    \n    return 0;\n}\n`,
+    sampleInput: 'level',
+    sampleOutput: 'PALINDROME',
+    publicTestCases: [
+      { id: 'tc1', input: 'level', expectedOutput: 'PALINDROME' },
+      { id: 'tc2', input: 'quest', expectedOutput: 'NO' },
+    ],
+  },
+  {
+    id: 'c_challenge_18',
+    levelId: 'c_level_22',
+    order: 18,
+    stage: 'intermediate',
+    languageId: 'c',
+    title: 'Quest 18: Heap Dynamic Buffer Allocator',
+    difficulty: 'medium',
+    xpReward: 20,
+    description:
+      'Read `n` (`1 <= n <= 1000`), dynamically allocate an array of `n` `long long` values on the heap using `malloc`, read them, print their exact sum, and `free` the buffer.',
+    constraints: ['1 <= n <= 1000'],
+    starterCode: `#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0;\n    if (scanf("%d", &n) != 1 || n <= 0) return 1;\n    // malloc n long longs, guard NULL, compute sum, free, and print\n    \n    return 0;\n}\n`,
+    sampleInput: '3\n1000000000 2000000000 3000000000',
+    sampleOutput: '6000000000',
+    publicTestCases: [
+      { id: 'tc1', input: '3\n1000000000 2000000000 3000000000', expectedOutput: '6000000000' },
+    ],
+  },
+  {
+    id: 'c_challenge_19',
+    levelId: 'c_level_27',
+    order: 19,
+    stage: 'advanced',
+    languageId: 'c',
+    title: 'Quest 19: Bitwise Set-Bit Counter & Power-of-Two Audit',
+    difficulty: 'hard',
+    xpReward: 20,
+    description:
+      'Read an unsigned integer `n`. Print `<setBitsCount> <POW2|NO>` using `n & (n - 1)` bitwise operations.',
+    constraints: ['0 <= n <= 2^31'],
+    starterCode: `#include <stdio.h>\n\nint main(void) {\n    unsigned int n = 0;\n    if (scanf("%u", &n) != 1) return 1;\n    // Count 1-bits and test if n is a power of 2\n    \n    return 0;\n}\n`,
+    sampleInput: '16',
+    sampleOutput: '1 POW2',
+    publicTestCases: [
+      { id: 'tc1', input: '16', expectedOutput: '1 POW2' },
+      { id: 'tc2', input: '13', expectedOutput: '3 NO' },
+    ],
+  },
+  {
+    id: 'c_challenge_20',
+    levelId: 'c_level_29',
+    order: 20,
+    stage: 'advanced',
+    languageId: 'c',
+    title: 'Quest 20: Balanced Brackets Stack Validator',
+    difficulty: 'hard',
+    xpReward: 20,
+    description:
+      'Read a bracket string (`<= 256` chars containing `()`, `[]`, `{}`) and use a LIFO stack in C to print `VALID` if properly balanced and nested, or `INVALID`.',
+    constraints: ['1 <= length <= 256'],
+    starterCode: `#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char s[260];\n    if (scanf("%256s", s) != 1) return 1;\n    // Validate bracket nesting using a char stack\n    \n    return 0;\n}\n`,
+    sampleInput: '{[()]}',
+    sampleOutput: 'VALID',
+    publicTestCases: [
+      { id: 'tc1', input: '{[()]}', expectedOutput: 'VALID' },
+      { id: 'tc2', input: '{[(])}', expectedOutput: 'INVALID' },
+    ],
+  },
+  {
+    id: 'c_challenge_21',
+    levelId: 'c_level_32',
+    order: 21,
+    stage: 'advanced',
+    languageId: 'c',
+    title: 'Quest 21: qsort + Overflow-Safe Binary Search',
+    difficulty: 'hard',
+    xpReward: 20,
+    description:
+      'Read `n`, `target`, and `n` unsorted integers. Sort them ascending using `<stdlib.h>` `qsort` with an overflow-safe comparator, then binary-search for `target`, printing its 0-based sorted index or `-1`.',
+    constraints: ['1 <= n <= 10000'],
+    starterCode: `#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n = 0, target = 0;\n    if (scanf("%d %d", &n, &target) != 2 || n <= 0) return 1;\n    // Allocate n ints, sort with qsort, binary search target\n    \n    return 0;\n}\n`,
+    sampleInput: '5 19\n40 7 19 2 88',
+    sampleOutput: '2',
+    publicTestCases: [
+      { id: 'tc1', input: '5 19\n40 7 19 2 88', expectedOutput: '2' },
+      { id: 'tc2', input: '4 50\n1 3 5 7', expectedOutput: '-1' },
+    ],
+  },
+  {
+    id: 'c_challenge_22',
+    levelId: 'c_level_35',
+    order: 22,
+    stage: 'advanced',
+    languageId: 'c',
+    title: 'Capstone Quest 22: Dynamic Key-Value Store CLI Engine',
+    difficulty: 'hard',
+    xpReward: 20,
+    description:
+      'Process `q` commands (`SET <key> <intVal>`, `GET <key>` -> prints value or `MISSING`, `SUM` -> prints 64-bit sum of all active keys) using a dynamic `realloc`-backed struct vector with leak-free `free` teardown.',
+    constraints: ['1 <= q <= 200, keys are <= 31 alphanumeric chars'],
+    starterCode: `#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char key[32];\n    long long val;\n} Entry;\n\nint main(void) {\n    int q = 0;\n    if (scanf("%d", &q) != 1) return 1;\n    // Build dynamic vector of Entry, handle SET/GET/SUM, and free cleanly\n    \n    return 0;\n}\n`,
+    sampleInput: '5\nSET xp 120\nSET bonus 30\nGET xp\nSUM\nGET unknown',
+    sampleOutput: '120\n150\nMISSING',
+    publicTestCases: [
+      {
+        id: 'tc1',
+        input: '5\nSET xp 120\nSET bonus 30\nGET xp\nSUM\nGET unknown',
+        expectedOutput: '120\n150\nMISSING',
+      },
+    ],
+  },
+];
+
+export const ALL_C_CODING_CHALLENGES = [
+  ...BASE_10_CHALLENGES.map((c) => ({ ...c, stage: 'beginner' })),
+  ...ADVANCED_C_CHALLENGES,
+];

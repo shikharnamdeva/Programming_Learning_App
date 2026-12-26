@@ -1,9 +1,11 @@
 /**
- * CODEQUEST 2.0 — Authoritative Firebase Cloud Functions
+ * CODEQUEST 2.0 — Authoritative Firebase Cloud Functions (Dynamic Multi-Unit & Unlimited Levels)
  *
- * Implements server-side XP validation, atomic idempotent transactions,
- * sequential 80% level unlocking, badge unlocking, Asia/Kolkata weekly & global
- * leaderboards, Judge0 code execution proxy, AI Tutor proxy, and RBAC Admin API.
+ * Zero hardcoded level limits (no 10-level or single-unit assumptions):
+ * - Sequential level unlocking queries published Firestore `levels` dynamically by `(languageId, globalOrder)`.
+ * - Unit completion bonus (+100 XP) and unit badges unlock dynamically when all published levels in `unitId` are completed.
+ * - Every-10-level milestone badges (10, 20, 30, ..., 100, 110+) and complete-language mastery badges unlock dynamically
+ *   from verified `userProgress` completion records!
  */
 
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -75,7 +77,21 @@ function assertAdmin(request) {
 }
 
 /**
- * 1. Atomic Question Verification & Idempotent XP Reward
+ * Fetches ordered published levels for `languageId` dynamically from Firestore.
+ */
+async function fetchOrderedPublishedLevels(languageId) {
+  const snap = await db
+    .collection('levels')
+    .where('languageId', '==', languageId)
+    .where('status', '==', 'published')
+    .get();
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => Number(a.globalOrder ?? a.order ?? 0) - Number(b.globalOrder ?? b.order ?? 0));
+}
+
+/**
+ * 1. Atomic Question Verification & Idempotent XP Reward (Dynamic Multi-Unit Unlock Check)
  */
 export const submitQuestionAnswer = onCall(async (request) => {
   const uid = assertAuth(request);
@@ -84,19 +100,27 @@ export const submitQuestionAnswer = onCall(async (request) => {
     throw new HttpsError('invalid-argument', 'Missing levelId or questionId.');
   }
 
-  const questionSnap = await db.collection('questions').doc(questionId).get();
+  const [questionSnap, orderedLevels] = await Promise.all([
+    db.collection('questions').doc(questionId).get(),
+    fetchOrderedPublishedLevels(languageId),
+  ]);
+
   if (!questionSnap.exists) {
     throw new HttpsError('not-found', 'Question document not found in Firestore.');
   }
   const q = questionSnap.data();
 
-  // Verify sequential level unlock
-  if (Number(q.levelOrder) > 1) {
-    const prevOrder = Number(q.levelOrder) - 1;
-    const prevId = `c_level_${String(prevOrder).padStart(2, '0')}`;
-    const prevProg = await db.collection('userProgress').doc(`${uid}_${languageId}_${prevId}`).get();
-    if (!prevProg.exists || prevProg.data().status !== 'completed') {
-      throw new HttpsError('failed-precondition', 'Preceding level has not been completed.');
+  // Dynamic sequential level unlock verification across unlimited units & levels
+  const targetIdx = orderedLevels.findIndex((l) => l.id === levelId);
+  if (targetIdx > 0) {
+    const ownProg = await db.collection('userProgress').doc(`${uid}_${languageId}_${levelId}`).get();
+    const alreadyDone = ownProg.exists && ownProg.data().status === 'completed';
+    if (!alreadyDone) {
+      const prevLevel = orderedLevels[targetIdx - 1];
+      const prevProg = await db.collection('userProgress').doc(`${uid}_${languageId}_${prevLevel.id}`).get();
+      if (!prevProg.exists || prevProg.data().status !== 'completed') {
+        throw new HttpsError('failed-precondition', 'Preceding level has not been completed.');
+      }
     }
   }
 
@@ -179,11 +203,18 @@ export const submitQuestionAnswer = onCall(async (request) => {
 });
 
 /**
- * 2. Atomic Level Completion & 80% Unlock Gate
+ * 2. Atomic Level Completion, Unit Completion, Dynamic Every-10-Level Milestones & Course Mastery
  */
 export const completeLevel = onCall(async (request) => {
   const uid = assertAuth(request);
-  const { languageId = 'c', unitId = 'c_unit_01', levelId, correctCount, totalQuestions } = request.data || {};
+  const { languageId = 'c', unitId, levelId, correctCount, totalQuestions } = request.data || {};
+  if (!levelId) throw new HttpsError('invalid-argument', 'Missing levelId.');
+
+  const orderedLevels = await fetchOrderedPublishedLevels(languageId);
+  const levelDoc = orderedLevels.find((l) => l.id === levelId);
+  const resolvedUnitId = unitId || levelDoc?.unitId || 'unit_1';
+  const unitLevels = orderedLevels.filter((l) => l.unitId === resolvedUnitId);
+
   const safeTotal = Math.max(1, Number(totalQuestions) || 10);
   const safeCorrect = Math.max(0, Math.min(safeTotal, Number(correctCount) || 0));
   const accuracy = Math.round((safeCorrect / safeTotal) * 100);
@@ -204,7 +235,7 @@ export const completeLevel = onCall(async (request) => {
       {
         uid,
         languageId,
-        unitId,
+        unitId: resolvedUnitId,
         levelId,
         status: passed || wasCompleted ? 'completed' : 'in_progress',
         lastScore: accuracy,
@@ -217,35 +248,98 @@ export const completeLevel = onCall(async (request) => {
     );
 
     let levelBonusAwarded = 0;
+    let unitBonusAwarded = 0;
+    const badgesUnlocked = [];
+
     if (passed) {
-      const txId = buildTxId(uid, 'level_completion', levelId);
+      const txId = buildTxId(uid, 'level_completion', `${languageId}_${levelId}`);
       const txRef = db.collection('xpTransactions').doc(txId);
       const txSnap = await t.get(txRef);
+      let addedXP = 0;
+
       if (!txSnap.exists) {
         levelBonusAwarded = XP_REWARDS.level_completion;
+        addedXP += levelBonusAwarded;
         t.set(txRef, {
           uid,
           sourceType: 'level_completion',
-          sourceId: levelId,
+          sourceId: `${languageId}_${levelId}`,
           amount: levelBonusAwarded,
           istDateKey,
           weekId,
           verified: true,
           createdAt: now,
         });
+      }
+
+      // Query user's verified completed levels count dynamically
+      const allProgSnap = await t.get(
+        db.collection('userProgress').where('uid', '==', uid).where('status', '==', 'completed')
+      );
+      const completedIds = new Set(allProgSnap.docs.map((d) => d.data().levelId));
+      completedIds.add(levelId);
+      const completedCount = completedIds.size;
+
+      // Dynamic Unit Completion check
+      if (unitLevels.length > 0 && unitLevels.every((ul) => completedIds.has(ul.id))) {
+        const unitTxId = buildTxId(uid, 'unit_completion', `${languageId}_${resolvedUnitId}`);
+        const unitTxRef = db.collection('xpTransactions').doc(unitTxId);
+        const unitTxSnap = await t.get(unitTxRef);
+        if (!unitTxSnap.exists) {
+          unitBonusAwarded = XP_REWARDS.unit_completion;
+          addedXP += unitBonusAwarded;
+          t.set(unitTxRef, {
+            uid,
+            sourceType: 'unit_completion',
+            sourceId: `${languageId}_${resolvedUnitId}`,
+            amount: unitBonusAwarded,
+            istDateKey,
+            weekId,
+            verified: true,
+            createdAt: now,
+          });
+        }
+      }
+
+      // Dynamic Every-10-Levels Milestone Badges (10, 20, 30, ..., 90, 100, 110, 120... unlimited!)
+      const maxTenMilestone = Math.floor(completedCount / 10) * 10;
+      for (let m = 10; m <= maxTenMilestone; m += 10) {
+        const badgeId = `milestone_levels_${m}`;
+        const achRef = db.collection('userAchievements').doc(`${uid}_${badgeId}`);
+        const achSnap = await t.get(achRef);
+        if (!achSnap.exists) {
+          const bonusXP = Math.min(500, 50 + m * 2);
+          const bTxRef = db.collection('xpTransactions').doc(buildTxId(uid, 'badge_bonus', badgeId));
+          t.set(bTxRef, {
+            uid,
+            sourceType: 'badge_bonus',
+            sourceId: badgeId,
+            amount: bonusXP,
+            istDateKey,
+            weekId,
+            verified: true,
+            createdAt: now,
+          });
+          t.set(achRef, { uid, badgeId, unlockedAt: now, bonusXpAwarded: bonusXP });
+          addedXP += bonusXP;
+          badgesUnlocked.push({ id: badgeId, name: `${m}-Level Milestone`, bonusXpAwarded: bonusXP });
+        }
+      }
+
+      if (addedXP > 0) {
         t.update(db.collection('users').doc(uid), {
-          totalXP: admin.firestore.FieldValue.increment(levelBonusAwarded),
+          totalXP: admin.firestore.FieldValue.increment(addedXP),
           lastXpEarnedAt: now,
         });
         t.update(db.collection('publicProfiles').doc(uid), {
-          totalXP: admin.firestore.FieldValue.increment(levelBonusAwarded),
-          completedLevelsCount: admin.firestore.FieldValue.increment(1),
+          totalXP: admin.firestore.FieldValue.increment(addedXP),
+          completedLevelsCount: completedCount,
           lastXpEarnedAt: now,
         });
       }
     }
 
-    return { passed, accuracy, levelBonusAwarded, unitBonusAwarded: 0, badgesUnlocked: [] };
+    return { passed, accuracy, levelBonusAwarded, unitBonusAwarded, badgesUnlocked };
   });
 
   return result;
@@ -263,8 +357,8 @@ export const getLeaderboard = onCall(async (request) => {
   const pubSnap = await db.collection('publicProfiles').get();
   const profiles = pubSnap.docs.map((d) => d.data());
 
-  let totals = {};
-  let lastTs = {};
+  const totals = {};
+  const lastTs = {};
 
   if (boardType === 'weekly') {
     const txSnap = await db
@@ -324,7 +418,7 @@ export const getLeaderboard = onCall(async (request) => {
 });
 
 /**
- * 4. RBAC Admin Operations (Requires Firebase Custom Claim `admin: true`)
+ * 4. RBAC Admin Operations (Languages, Units, Levels, Questions, Badges)
  */
 export const adminManageContent = onCall(async (request) => {
   assertAdmin(request);
@@ -339,6 +433,21 @@ export const adminManageContent = onCall(async (request) => {
       users: usersSnap.docs.map((d) => d.data()),
       contentReports: reportsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     };
+  }
+
+  if (action === 'upsertUnit') {
+    const ref = db.collection('units').doc(payload.id);
+    await ref.set({ ...payload, updatedAt: Date.now() }, { merge: true });
+    return payload;
+  }
+
+  if (action === 'upsertLevel') {
+    if (payload.status === 'published' && (!Array.isArray(payload.questions) || payload.questions.length < 10)) {
+      throw new HttpsError('failed-precondition', 'Published levels require at least 10 verified exercises.');
+    }
+    const ref = db.collection('levels').doc(payload.id);
+    await ref.set({ ...payload, updatedAt: Date.now() }, { merge: true });
+    return payload;
   }
 
   if (action === 'createQuestion') {

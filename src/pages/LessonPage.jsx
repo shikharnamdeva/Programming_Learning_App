@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -20,7 +20,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Modal, Pill, ProgressBar } from '../components/ui/DesignSystem';
 import { QuestionRenderer } from '../components/quiz/QuestionWidgets';
 import { QUESTION_TYPE_LABELS, XP_REWARDS, LEVEL_PASS_THRESHOLD } from '../lib/constants';
-import { getLevelById, getLevelsForUnit } from '../data/curriculum';
+import { getLevelById, getPublishedLevelsForLanguage } from '../data/curriculum';
 import { isLevelUnlocked, buildTransactionId } from '../services/gameEngine';
 import {
   submitVerifiedQuestionAnswer,
@@ -34,10 +34,17 @@ export default function LessonPage() {
   const navigate = useNavigate();
   const { user, snapshot, refreshSnapshot, pushToast, enqueueBadgeCelebrations } = useAuth();
 
-  const orderedLevels = useMemo(() => getLevelsForUnit(languageId, 'c_unit_01'), [languageId]);
-  const level = useMemo(() => getLevelById(languageId, levelId), [languageId, levelId]);
+  // Dynamically resolve ALL published levels across EVERY unit of `languageId` (zero single-unit hardcoding!)
+  const orderedCourseLevels = useMemo(
+    () => getPublishedLevelsForLanguage(languageId),
+    [languageId]
+  );
+  const level = useMemo(
+    () => getLevelById(languageId, levelId),
+    [languageId, levelId]
+  );
 
-  const [phase, setPhase] = useState('concept'); // 'concept' | 'quiz' | 'summary'
+  const [phase, setPhase] = useState('concept');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [currentAnswer, setCurrentAnswer] = useState(null);
   const [submittedResult, setSubmittedResult] = useState(null);
@@ -46,26 +53,33 @@ export default function LessonPage() {
   const [sessionQuestionXP, setSessionQuestionXP] = useState(0);
   const [showHint, setShowHint] = useState(false);
 
-  // AI Tutor progressive state
   const [tutorOpen, setTutorOpen] = useState(false);
   const [tutorStage, setTutorStage] = useState(1);
   const [learnerTier, setLearnerTier] = useState('beginner');
   const [tutorLoading, setTutorLoading] = useState(false);
   const [tutorResponse, setTutorResponse] = useState(null);
 
-  // Content Report Modal
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
-
-  // Final Level Summary state
   const [completionSummary, setCompletionSummary] = useState(null);
+
+  // Reset phase to 'concept' whenever navigating to a new levelId
+  useEffect(() => {
+    setPhase('concept');
+    setCurrentIdx(0);
+    setCurrentAnswer(null);
+    setSubmittedResult(null);
+    setCorrectCount(0);
+    setSessionQuestionXP(0);
+    setCompletionSummary(null);
+  }, [languageId, levelId]);
 
   if (!level) {
     return (
       <AppShell>
         <Card className="p-8 text-center space-y-4 max-w-lg mx-auto mt-10">
           <h1 className="text-xl font-display font-bold">Level Not Found</h1>
-          <Link to="/learn">
+          <Link to={`/learn?lang=${languageId}`}>
             <Button>Back to Learning Path</Button>
           </Link>
         </Card>
@@ -78,8 +92,9 @@ export default function LessonPage() {
     {
       uid: user?.uid,
       languageId,
+      levelId: level.id,
       levelOrder: level.order,
-      orderedLevels,
+      orderedLevels: orderedCourseLevels,
     }
   );
 
@@ -94,7 +109,7 @@ export default function LessonPage() {
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Pass Level {level.order - 1} with at least {LEVEL_PASS_THRESHOLD}% accuracy first to unlock this quest.
           </p>
-          <Link to="/learn">
+          <Link to={`/learn?lang=${languageId}&unit=${level.unitId}`}>
             <Button>Return to Learning Path</Button>
           </Link>
         </Card>
@@ -104,6 +119,7 @@ export default function LessonPage() {
 
   const questions = level.questions || [];
   const currentQuestion = questions[currentIdx];
+  const unitLevels = orderedCourseLevels.filter((l) => l.unitId === level.unitId);
 
   const claimedTxSet = new Set((snapshot?.transactions || []).map((t) => t.id));
   const isCurrentQuestionAlreadyClaimed = currentQuestion
@@ -139,7 +155,7 @@ export default function LessonPage() {
         languageId,
         levelId: level.id,
         levelOrder: level.order,
-        orderedLevels,
+        orderedLevels: orderedCourseLevels,
         question: currentQuestion,
         answer: currentAnswer,
       });
@@ -185,7 +201,6 @@ export default function LessonPage() {
       return;
     }
 
-    // Finalize Level Completion
     setSubmitting(true);
     try {
       const summary = await submitVerifiedLevelCompletion({
@@ -193,7 +208,8 @@ export default function LessonPage() {
         languageId,
         unitId: level.unitId,
         level,
-        orderedUnitLevels: orderedLevels,
+        orderedCourseLevels,
+        orderedUnitLevels: unitLevels,
         correctCount,
         totalQuestions: questions.length,
       });
@@ -203,7 +219,7 @@ export default function LessonPage() {
         pushToast(`Level ${level.order} Cleared! +${summary.levelBonusAwarded} XP Bonus!`, 'xp');
       }
       if (summary.unitBonusAwarded > 0) {
-        pushToast(`Unit 1 Mastered! +${summary.unitBonusAwarded} XP Unit Bonus!`, 'xp');
+        pushToast(`${level.unitTitle || 'Unit'} Completed! +${summary.unitBonusAwarded} XP Unit Bonus!`, 'xp');
       }
       if (summary.badgesUnlocked?.length) {
         enqueueBadgeCelebrations(summary.badgesUnlocked);
@@ -250,7 +266,9 @@ export default function LessonPage() {
     }
   };
 
-  const nextLevelObj = orderedLevels.find((l) => l.order === level.order + 1) || null;
+  const nextLevelObj = orderedCourseLevels.find((l) => l.order === level.order + 1) || null;
+  const stageTone =
+    level.stage === 'advanced' ? 'purple' : level.stage === 'intermediate' ? 'cyan' : 'emerald';
 
   return (
     <AppShell>
@@ -258,20 +276,25 @@ export default function LessonPage() {
         {/* Top Breadcrumb */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/learn"
+            to={`/learn?lang=${languageId}&unit=${level.unitId}`}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-quest-purple"
           >
             <ArrowLeft className="w-4 h-4" />
-            Learning Path
+            {level.unitTitle || 'Learning Path'}
           </Link>
 
           <div className="flex items-center gap-2">
-            <Pill tone="cyan">Level {level.order} of {orderedLevels.length}</Pill>
-            <Link to={`/playground?challenge=${level.codingChallengeId}`}>
-              <Button variant="outline" size="xs" icon={Terminal}>
-                Level Code Lab
-              </Button>
-            </Link>
+            <Pill tone={stageTone}>{String(level.stage || 'beginner').toUpperCase()}</Pill>
+            <Pill tone="cyan">
+              Level {level.order} of {orderedCourseLevels.length}
+            </Pill>
+            {level.codingChallengeId && (
+              <Link to={`/playground?challenge=${level.codingChallengeId}`}>
+                <Button variant="outline" size="xs" icon={Terminal}>
+                  Code Lab
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -281,9 +304,10 @@ export default function LessonPage() {
             <Card glow className="p-6 sm:p-8 space-y-5">
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Pill tone="purple">CONCEPT BRIEFING</Pill>
+                  <Pill tone="purple">{level.topic || 'CONCEPT BRIEFING'}</Pill>
                   <Pill tone="emerald">{questions.length} Interactive Exercises</Pill>
                   <Pill tone="amber">{LEVEL_PASS_THRESHOLD}% Required to Pass</Pill>
+                  {level.isUnitAssessment && <Pill tone="amber">👑 UNIT ASSESSMENT</Pill>}
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
                   Level {level.order}: {level.title}
@@ -291,9 +315,21 @@ export default function LessonPage() {
                 <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300">
                   {level.subtitle}
                 </p>
+
+                {Array.isArray(level.subtopics) && level.subtopics.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {level.subtopics.map((sub) => (
+                      <span
+                        key={sub}
+                        className="text-xs px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                      >
+                        {sub}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* Learning Objectives */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-800/70 border border-slate-200 dark:border-slate-800 space-y-2">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-quest-purple dark:text-quest-cyanLight">
                   Learning Objectives
@@ -308,7 +344,6 @@ export default function LessonPage() {
                 </ul>
               </div>
 
-              {/* Concept Sections + Code Examples */}
               <div className="space-y-6">
                 {(level.concepts || []).map((sec) => (
                   <div key={sec.heading} className="space-y-3">
@@ -328,20 +363,19 @@ export default function LessonPage() {
                 ))}
               </div>
 
-              {/* Real-World Application */}
               {level.realWorldApplication && (
                 <div className="p-4 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 text-sm text-slate-700 dark:text-slate-200">
-                  <strong className="text-cyan-700 dark:text-cyan-300">Real-World Systems Impact: </strong>
+                  <strong className="text-cyan-700 dark:text-cyan-300">Practical Engineering Impact: </strong>
                   {level.realWorldApplication}
                 </div>
               )}
 
               <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  First-time correct answers award +5 to +10 XP each, plus +25 XP level completion bonus.
+                  First-time correct answers award +5 to +10 XP each, plus +25 XP level bonus &amp; +100 XP unit bonus.
                 </p>
                 <Button size="lg" icon={Sparkles} onClick={startQuizArena}>
-                  Start {questions.length}-Exercise Quest
+                  Start {questions.length}-Exercise Assessment
                   <ArrowRight className="w-5 h-5" />
                 </Button>
               </div>
@@ -436,7 +470,6 @@ export default function LessonPage() {
                 </div>
               )}
 
-              {/* Optional AI Tutor Progressive Hints Panel (Section 16) */}
               {tutorOpen && (
                 <div className="p-4 rounded-2xl bg-navy-900/95 border border-cyan-500/30 text-slate-100 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -493,7 +526,6 @@ export default function LessonPage() {
                 submittedResult={submittedResult}
               />
 
-              {/* Answer Feedback Panel */}
               {submittedResult && (
                 <div
                   className={`p-4 rounded-2xl border-2 space-y-2 ${
@@ -531,7 +563,6 @@ export default function LessonPage() {
                 </div>
               )}
 
-              {/* Action Footer */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
                 <Button variant="ghost" size="sm" onClick={() => setPhase('concept')}>
                   Review Concept Notes
@@ -585,10 +616,14 @@ export default function LessonPage() {
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
                 {completionSummary.passed
-                  ? nextLevelObj
-                    ? `Outstanding! Level ${nextLevelObj.order} (${nextLevelObj.title}) is now unlocked.`
-                    : 'Incredible! You have completed all 10 levels of Unit 1: C Programming Fundamentals!'
-                  : `You need at least ${LEVEL_PASS_THRESHOLD}% accuracy (8/${questions.length}) to unlock the next level. Review the explanations and retry!`}
+                  ? completionSummary.courseCompletedNow
+                    ? `Legendary achievement! You have completed all ${orderedCourseLevels.length} levels of the entire published curriculum!`
+                    : nextLevelObj
+                    ? nextLevelObj.unitId !== level.unitId
+                      ? `Unit Completed! Next Unit Unlocked — Level ${nextLevelObj.order}: ${nextLevelObj.title} (${nextLevelObj.unitTitle}).`
+                      : `Outstanding! Level ${nextLevelObj.order} (${nextLevelObj.title}) is now unlocked.`
+                    : `You have completed all currently published levels in this track!`
+                  : `You need at least ${LEVEL_PASS_THRESHOLD}% accuracy to unlock the next level. Review the explanations and retry!`}
               </p>
             </div>
 
@@ -618,10 +653,7 @@ export default function LessonPage() {
                 <Button
                   size="lg"
                   icon={Sparkles}
-                  onClick={() => {
-                    setPhase('concept');
-                    navigate(`/lesson/c/${nextLevelObj.id}`);
-                  }}
+                  onClick={() => navigate(`/lesson/${languageId}/${nextLevelObj.id}`)}
                 >
                   Continue to Level {nextLevelObj.order}
                   <ArrowRight className="w-4 h-4" />
@@ -637,17 +669,18 @@ export default function LessonPage() {
                 {completionSummary.passed ? 'Replay Quest' : 'Retry Level Now'}
               </Button>
 
-              <Link to={`/playground?challenge=${level.codingChallengeId}`}>
-                <Button variant="outline" size="lg" icon={Terminal}>
-                  Solve Level C Coding Challenge (+20 XP)
-                </Button>
-              </Link>
+              {level.codingChallengeId && (
+                <Link to={`/playground?challenge=${level.codingChallengeId}`}>
+                  <Button variant="outline" size="lg" icon={Terminal}>
+                    Open Practical Coding Lab (+20 XP)
+                  </Button>
+                </Link>
+              )}
             </div>
           </Card>
         )}
       </div>
 
-      {/* Report Question Modal */}
       <Modal
         open={reportOpen}
         onClose={() => setReportOpen(false)}

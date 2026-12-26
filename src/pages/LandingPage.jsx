@@ -9,28 +9,31 @@ import {
   Award,
   ArrowRight,
   CheckCircle2,
-  Lock,
   Zap,
   Target,
   Code2,
   Crown,
+  Layers,
 } from 'lucide-react';
 import { PublicNavbar } from '../components/layout/Navbar';
 import { Button, Card, Pill, ProgressBar } from '../components/ui/DesignSystem';
-import { INITIAL_LANGUAGES } from '../data/languages';
-import { INITIAL_BADGES } from '../data/badges';
+import { getAllLanguages, getCompleteBadgeCatalog } from '../data/curriculum';
 import { getFirebaseSetupStatus } from '../lib/firebase';
 
 const PREVIEW_LEADERBOARD = [
-  { rank: 1, username: 'aarav_systems', avatar: '🐉', xp: 1240, streak: 19, badge: 'Code Explorer' },
-  { rank: 2, username: 'ananya_codes', avatar: '🦅', xp: 1125, streak: 15, badge: 'Boss Slayer' },
-  { rank: 3, username: 'rohan_kernel', avatar: '🦊', xp: 980, streak: 12, badge: 'Flawless Compiler' },
+  { rank: 1, username: 'aarav_systems', avatar: '🐉', xp: 1840, streak: 19, badge: 'Logic Master (20 Levels)' },
+  { rank: 2, username: 'ananya_codes', avatar: '🦅', xp: 1525, streak: 15, badge: 'Pointer Precisionist' },
+  { rank: 3, username: 'rohan_kernel', avatar: '🦊', xp: 1180, streak: 12, badge: 'Code Explorer (10 Levels)' },
   { rank: 4, username: 'priya_dev', avatar: '🦉', xp: 845, streak: 9, badge: 'Syntax Striker' },
   { rank: 5, username: 'kabir_c99', avatar: '🤖', xp: 790, streak: 7, badge: 'Week Warrior' },
 ];
 
 export default function LandingPage({ user = null }) {
   const fbStatus = getFirebaseSetupStatus();
+  const languages = getAllLanguages();
+  const cTrack = languages.find((l) => l.id === 'c') || languages[0];
+  const totalPublishedQuests = languages.reduce((acc, l) => acc + (l.exercisesCount || 0), 0);
+  const showcaseBadges = getCompleteBadgeCatalog().slice(0, 6);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-navy-950">
@@ -49,7 +52,7 @@ export default function LandingPage({ user = null }) {
               <div className="flex flex-wrap items-center gap-2.5">
                 <Pill tone="purple">
                   <Sparkles className="w-3.5 h-3.5" />
-                  CODEQUEST 2.0 • GAMIFIED CODING ARENA
+                  CODEQUEST 2.0 • BEGINNER TO ADVANCED MASTERY
                 </Pill>
                 <Pill tone={fbStatus.configured ? 'emerald' : 'cyan'}>
                   {fbStatus.configured ? 'Firebase Cloud Connected' : 'Instant Local Sandbox Ready'}
@@ -62,7 +65,7 @@ export default function LandingPage({ user = null }) {
               </h1>
 
               <p className="text-lg sm:text-xl text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-                Transform programming education into an addictive quest. Master C Programming across 10 sequential levels, solve interactive code challenges, earn verified XP, unlock exclusive badges, and climb global &amp; weekly leaderboards.
+                Go all the way from your first compiler setup to pointers, dynamic heap memory, data structures, algorithms, and systems capstones. Earn verified XP, unlock milestone badges every 10 levels, and climb live leaderboards.
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -81,12 +84,16 @@ export default function LandingPage({ user = null }) {
 
               <div className="grid grid-cols-3 gap-4 pt-6 max-w-lg border-t border-slate-200 dark:border-slate-800/80">
                 <div>
-                  <p className="text-2xl font-display font-extrabold text-slate-900 dark:text-white">10 Levels</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Unit 1 C Fundamentals</p>
+                  <p className="text-2xl font-display font-extrabold text-slate-900 dark:text-white">
+                    {cTrack.unitsCount} Units / {cTrack.levelsCount} Lvls
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Complete C Beginner→Advanced</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-display font-extrabold text-quest-cyan">110+ Quests</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">8 Interactive Exercise Types</p>
+                  <p className="text-2xl font-display font-extrabold text-quest-cyan">
+                    {totalPublishedQuests}+ Quests
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Multi-Language Verified Bank</p>
                 </div>
                 <div>
                   <p className="text-2xl font-display font-extrabold text-quest-purpleLight">100% Verified</p>
@@ -104,33 +111,38 @@ export default function LandingPage({ user = null }) {
                       C
                     </span>
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-quest-cyan">Unit 1 • Level 6</p>
-                      <h2 className="font-display font-bold text-slate-900 dark:text-white">Operators &amp; Expressions</h2>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-quest-cyan">
+                        Unit 5 • Intermediate • Level 19
+                      </p>
+                      <h2 className="font-display font-bold text-slate-900 dark:text-white">
+                        Pointer Arithmetic &amp; Arrays
+                      </h2>
                     </div>
                   </div>
                   <Pill tone="emerald">+10 XP</Pill>
                 </div>
 
-                <ProgressBar value={70} max={100} showLabel label="Quest Progress (80% needed to unlock Level 7)" />
+                <ProgressBar value={75} max={100} showLabel label="Quest Progress (80% needed to unlock Level 20)" />
 
                 <div className="rounded-xl bg-slate-900 text-slate-100 p-4 font-mono text-xs sm:text-sm border border-slate-800 space-y-1">
                   <div className="text-slate-400">// Predict the exact output:</div>
                   <div>
-                    <span className="text-purple-400">int</span> a = <span className="text-amber-300">7</span>, b ={' '}
-                    <span className="text-amber-300">2</span>;
+                    <span className="text-purple-400">int</span> arr[] = &#123;<span className="text-amber-300">15, 25, 35, 45</span>&#125;;
                   </div>
                   <div>
-                    <span className="text-cyan-300">printf</span>(
-                    <span className="text-emerald-300">&quot;%d %.1f&quot;</span>, a / b, (<span className="text-purple-400">float</span>)a / b);
+                    <span className="text-purple-400">int</span> *p = arr + <span className="text-amber-300">1</span>;
+                  </div>
+                  <div>
+                    <span className="text-cyan-300">printf</span>(<span className="text-emerald-300">&quot;%d&quot;</span>, *(p + <span className="text-amber-300">2</span>));
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 text-sm">
                   <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-mono">
-                    A. 3.5 3.5
+                    A. 35
                   </div>
                   <div className="p-3 rounded-xl border-2 border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono font-semibold flex items-center justify-between">
-                    <span>B. 3 3.5</span>
+                    <span>B. 45</span>
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                   </div>
                 </div>
@@ -140,7 +152,7 @@ export default function LandingPage({ user = null }) {
                     <Flame className="w-4 h-4" /> 7-Day Streak Active (+50 XP)
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-purple-500 dark:text-purple-300 font-semibold">
-                    <Award className="w-4 h-4" /> Next Badge: Code Explorer
+                    <Award className="w-4 h-4" /> Milestone: Logic Master (L20)
                   </span>
                 </div>
               </Card>
@@ -153,12 +165,12 @@ export default function LandingPage({ user = null }) {
       <section id="how-it-works" className="py-16 sm:py-20 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-navy-900/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12">
-            <Pill tone="cyan" className="mb-3">CORE LEARNING LOOP</Pill>
+            <Pill tone="cyan" className="mb-3">COMPLETE MASTERY ARCHITECTURE</Pill>
             <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-slate-900 dark:text-white">
-              Engineered for Mastery &amp; Daily Momentum
+              From First Line of Code to Systems Engineering
             </h2>
             <p className="text-slate-600 dark:text-slate-400 mt-3">
-              Every concept builds sequentially. No skipping ahead without proving mastery.
+              Structured Beginner, Intermediate, and Advanced units with zero arbitrary 10-level caps.
             </p>
           </div>
 
@@ -166,27 +178,27 @@ export default function LandingPage({ user = null }) {
             {[
               {
                 step: '01',
-                icon: Code2,
-                title: 'Learn Bite-Sized Concepts',
-                desc: 'Clear explanations, annotated C syntax examples, and real-world system analogies before every challenge.',
+                icon: Layers,
+                title: 'Multi-Unit Progression',
+                desc: 'Advance through Beginner foundations, Intermediate memory & pointers, and Advanced data structures, algorithms, and projects.',
               },
               {
                 step: '02',
                 icon: Target,
                 title: 'Pass With 80%+ Accuracy',
-                desc: 'Solve 10+ exercises per level: output prediction, bug hunting, block ordering, and fill-in-the-blanks.',
+                desc: 'Every level packs 10+ verified interactive exercises across 7 distinct formats plus practical coding labs.',
               },
               {
                 step: '03',
                 icon: Zap,
-                title: 'Earn Idempotent XP',
-                desc: 'Server-authoritative XP transactions award first-time mastery (+5 to +20 XP) plus level & unit completion bonuses.',
+                title: 'Every-10-Levels & Unit Badges',
+                desc: 'Claim unit completion bonuses (+100 XP), milestone badges at Levels 10, 20, 30...100+, and full-language mastery awards.',
               },
               {
                 step: '04',
                 icon: Trophy,
-                title: 'Unlock Badges & Rank Up',
-                desc: 'Complete all 10 levels to claim the Code Explorer badge and compete on Global, Weekly (IST), and Friends leaderboards.',
+                title: 'Compete on Live Leagues',
+                desc: 'Climb server-verified Global Lifetime, Weekly Monday–Sunday (Asia/Kolkata), and Friends leaderboards.',
               },
             ].map((item) => (
               <Card key={item.step} className="space-y-3 relative">
@@ -209,55 +221,51 @@ export default function LandingPage({ user = null }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div>
-              <Pill tone="purple" className="mb-3">MODULAR CURRICULUM</Pill>
+              <Pill tone="purple" className="mb-3">LANGUAGE-SPECIFIC SYLLABI</Pill>
               <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-slate-900 dark:text-white">
                 Choose Your Programming Path
               </h2>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md">
-              Launch right into our complete 10-level C Programming Fundamentals unit, built on a multi-language architecture ready for C++, Python, JavaScript, Java, and Web.
+              Dive into the complete {cTrack.unitsCount}-Unit, {cTrack.levelsCount}-Level C Programming track, or start published Unit 1 foundations in C++, Python, JavaScript, Java, and HTML &amp; CSS.
             </p>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {INITIAL_LANGUAGES.map((lang) => {
-              const isLive = lang.status === 'available';
-              return (
-                <Card
-                  key={lang.id}
-                  glow={isLive}
-                  className={`flex flex-col justify-between gap-5 ${!isLive ? 'opacity-85' : ''}`}
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${lang.accent} flex items-center justify-center text-2xl shadow-md`}>
-                        {lang.icon}
-                      </div>
-                      {isLive ? (
-                        <Pill tone="emerald">LIVE • 10 LEVELS</Pill>
-                      ) : (
-                        <Pill tone="slate">
-                          <Lock className="w-3 h-3" /> ROADMAP
-                        </Pill>
-                      )}
+            {languages.map((lang) => (
+              <Card
+                key={lang.id}
+                glow={lang.isCompleteCurriculumPublished}
+                className="flex flex-col justify-between gap-5"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${lang.accent} flex items-center justify-center text-2xl shadow-md shrink-0`}>
+                      {lang.icon}
                     </div>
-                    <h3 className="font-display font-bold text-xl text-slate-900 dark:text-white">{lang.name}</h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">{lang.tagline}</p>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                    <span>{lang.levelsCount} Levels • {lang.exercisesCount} Quests</span>
-                    {isLive ? (
-                      <Link to={user ? '/learn' : '/auth?mode=register'} className="text-quest-purple dark:text-quest-cyanLight font-bold inline-flex items-center gap-1 hover:underline">
-                        Play Now <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                    {lang.isCompleteCurriculumPublished ? (
+                      <Pill tone="emerald">COMPLETE TRACK • {lang.levelsCount} LVLS</Pill>
                     ) : (
-                      <span>Modular Track</span>
+                      <Pill tone="cyan">UNIT 1 LIVE • {lang.totalSyllabusUnitsCount} UNITS SYLLABUS</Pill>
                     )}
                   </div>
-                </Card>
-              );
-            })}
+                  <h3 className="font-display font-bold text-xl text-slate-900 dark:text-white">{lang.name}</h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400">{lang.tagline}</p>
+                </div>
+
+                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>
+                    {lang.unitsCount} Published Unit{lang.unitsCount === 1 ? '' : 's'} • {lang.exercisesCount} Quests
+                  </span>
+                  <Link
+                    to={user ? `/learn?lang=${lang.id}` : '/auth?mode=register'}
+                    className="text-quest-purple dark:text-quest-cyanLight font-bold inline-flex items-center gap-1 hover:underline"
+                  >
+                    Explore <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </Card>
+            ))}
           </div>
         </div>
       </section>
@@ -269,9 +277,9 @@ export default function LandingPage({ user = null }) {
             <div className="w-11 h-11 rounded-xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center">
               <Terminal className="w-6 h-6" />
             </div>
-            <h3 className="font-display font-bold text-xl text-slate-900 dark:text-white">Monaco C Coding Playground</h3>
+            <h3 className="font-display font-bold text-xl text-slate-900 dark:text-white">22 C Coding Lab Quests</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              Write real C programs in VS Code&apos;s Monaco Editor, run custom stdin inputs, inspect compiler diagnostics, and validate against hidden test cases through an isolated Judge0 execution proxy.
+              Practice loops, recursion, in-place pointer reversal, heap allocation, bitwise flags, stack bracket parsing, `qsort` + binary search, and a dynamic key-value store in Monaco Editor.
             </p>
           </Card>
 
@@ -300,20 +308,19 @@ export default function LandingPage({ user = null }) {
       {/* Badges & Leaderboard Preview */}
       <section id="badges" className="py-16 sm:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 items-start">
-          {/* Achievement Showcase */}
           <div className="lg:col-span-7 space-y-6">
             <div>
               <Pill tone="amber" className="mb-3">ACHIEVEMENT ENGINE</Pill>
               <h2 className="text-3xl font-display font-extrabold text-slate-900 dark:text-white">
-                Earn Exclusive Milestones &amp; Bonus XP
+                Unit, Every-10-Levels &amp; Grandmaster Badges
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
-                Complete Level 1 for First Steps, conquer all 10 levels for Code Explorer, and scale up to Programming Legend.
+                Unlock dedicated unit badges, milestone rewards at Levels 10, 20, 30...100+, advanced systems titles, and Complete Language Grandmaster honors.
               </p>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
-              {INITIAL_BADGES.slice(0, 6).map((badge) => (
+              {showcaseBadges.map((badge) => (
                 <Card key={badge.id} className="p-4 flex items-start gap-3.5">
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-quest-purple/20 to-quest-cyan/20 border border-quest-purple/30 flex items-center justify-center text-2xl shrink-0">
                     {badge.icon}
@@ -332,7 +339,6 @@ export default function LandingPage({ user = null }) {
             </div>
           </div>
 
-          {/* Leaderboard Preview */}
           <div id="leaderboard-preview" className="lg:col-span-5 space-y-6">
             <div>
               <Pill tone="purple" className="mb-3">COMPETITIVE ARENA</Pill>
@@ -384,7 +390,6 @@ export default function LandingPage({ user = null }) {
         </div>
       </section>
 
-      {/* Bottom CTA & Footer */}
       <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-navy-900/80 py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
