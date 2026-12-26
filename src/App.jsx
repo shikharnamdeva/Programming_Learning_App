@@ -2,9 +2,12 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { ToastContainer } from './components/ui/DesignSystem';
-import { ProtectedRoute, BadgeCelebrationModal, AppShell } from './components/layout/AppShell';
+import { ProtectedRoute, BadgeCelebrationModal } from './components/layout/AppShell';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
+import DashboardPage from './pages/DashboardPage';
+import LearningPathPage from './pages/LearningPathPage';
+import LessonPage from './pages/LessonPage';
 
 export default function App() {
   const { user, toasts, dismissToast } = useAuth();
@@ -18,9 +21,23 @@ export default function App() {
           path="/dashboard"
           element={
             <ProtectedRoute>
-              <AppShell>
-                <div className="p-6 glass-card">Loading Learner Dashboard...</div>
-              </AppShell>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/learn"
+          element={
+            <ProtectedRoute>
+              <LearningPathPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/lesson/:languageId/:levelId"
+          element={
+            <ProtectedRoute>
+              <LessonPage />
             </ProtectedRoute>
           }
         />
