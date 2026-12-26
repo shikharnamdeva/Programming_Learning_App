@@ -105,7 +105,7 @@ export default function CodingPlaygroundPage() {
 
   const handleSubmitChallenge = async () => {
     if (selectedLangId !== 'c') {
-      pushToast('Unit 1 verified test-case grading currently targets C Programming.', 'info');
+      pushToast('Graded test-case challenges currently target the complete C Programming track (22 quests).', 'info');
       return;
     }
     setSubmitting(true);
@@ -185,7 +185,7 @@ export default function CodingPlaygroundPage() {
             >
               {EXECUTION_LANGUAGES.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.icon} {l.name} {l.id === 'c' ? '(Unit 1 Active)' : '(Sandbox Ready)'}
+                  {l.icon} {l.name} {l.id === 'c' ? `(${challenges.length} Graded Labs)` : '(Sandbox Ready)'}
                 </option>
               ))}
             </select>
@@ -199,7 +199,7 @@ export default function CodingPlaygroundPage() {
               >
                 {challenges.map((ch) => (
                   <option key={ch.id} value={ch.id}>
-                    L{ch.order}: {ch.title}
+                    [{String(ch.stage || 'beginner').toUpperCase()}] Q{ch.order}: {ch.title}
                   </option>
                 ))}
               </select>

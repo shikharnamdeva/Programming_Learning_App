@@ -9,24 +9,42 @@ import {
   Settings,
   Clock,
   Calendar,
+  Layers,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
-import { Button, Card, Pill, StatCard } from '../components/ui/DesignSystem';
+import { Button, Card, Pill, ProgressBar, StatCard } from '../components/ui/DesignSystem';
 import { getLeagueForXP } from '../lib/constants';
 import { getRecentISTDateKeys } from '../lib/timezone';
-import { getDynamicCatalogAdditions, fetchLeaderboard } from '../services/backendService';
+import {
+  getAllLanguages,
+  getCompleteBadgeCatalog,
+  getLanguageProgressAnalytics,
+} from '../data/curriculum';
+import { fetchLeaderboard } from '../services/backendService';
 
 export default function ProfilePage() {
   const { user, snapshot } = useAuth();
   const [globalRank, setGlobalRank] = useState(null);
   const [weeklyRank, setWeeklyRank] = useState(null);
 
-  const { badges } = getDynamicCatalogAdditions();
+  const languages = getAllLanguages();
+  const activeLangId = user?.selectedLanguage || 'c';
+  const activeLang = languages.find((l) => l.id === activeLangId) || languages[0];
+
+  const badgeCatalog = getCompleteBadgeCatalog();
+  const badgeMap = new Map(badgeCatalog.map((b) => [b.id, b]));
   const achievements = snapshot?.achievements || [];
   const transactions = snapshot?.transactions || [];
-  const progressList = Object.values(snapshot?.progressMap || {});
+  const progressMap = snapshot?.progressMap || {};
+  const progressList = Object.values(progressMap);
   const completedLevels = progressList.filter((p) => p.status === 'completed');
+
+  const activeAnalytics = getLanguageProgressAnalytics(activeLang.id, progressMap, user?.uid);
+  const perLanguageAnalytics = languages.map((lang) => ({
+    lang,
+    analytics: getLanguageProgressAnalytics(lang.id, progressMap, user?.uid),
+  }));
 
   const avgBestScore =
     completedLevels.length > 0
@@ -48,7 +66,16 @@ export default function ProfilePage() {
 
   const league = getLeagueForXP(user?.totalXP || 0);
   const recent28Days = getRecentISTDateKeys(28);
-  const earnedBadges = badges.filter((b) => achievements.some((a) => a.badgeId === b.id));
+  const earnedBadges = achievements.map(
+    (a) =>
+      badgeMap.get(a.badgeId) ||
+      a.badgeSnapshot || {
+        id: a.badgeId,
+        name: a.badgeId,
+        icon: '🏅',
+        bonusXP: a.bonusXpAwarded || 0,
+      }
+  );
 
   return (
     <AppShell>
@@ -67,7 +94,7 @@ export default function ProfilePage() {
                 <Pill tone="purple">{league.name}</Pill>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Primary Track: C Programming • Joined{' '}
+                Primary Track: {activeLang.icon} {activeLang.name} • Joined{' '}
                 {user?.createdAt
                   ? new Date(user.createdAt).toLocaleDateString('en-IN', {
                       month: 'short',
@@ -112,10 +139,51 @@ export default function ProfilePage() {
             icon={CheckCircle2}
             label="Mastery Accuracy"
             value={completedLevels.length ? `${avgBestScore}%` : '—'}
-            subtext={`${completedLevels.length}/10 C Levels Completed`}
+            subtext={`${completedLevels.length} total levels • ${activeAnalytics.completedLevelsCount}/${activeAnalytics.publishedLevelsCount} ${activeLang.shortName}`}
             tone="emerald"
           />
         </div>
+
+        {/* Independent Progress Across Languages */}
+        <Card className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2">
+              <Layers className="w-5 h-5 text-quest-cyan" />
+              Independent Progress by Language Track
+            </h2>
+            <Link to="/learn" className="text-xs font-bold text-quest-purple dark:text-quest-cyanLight hover:underline">
+              Explore All Tracks →
+            </Link>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {perLanguageAnalytics.map(({ lang, analytics }) => (
+              <Link
+                key={lang.id}
+                to={`/learn?lang=${lang.id}`}
+                className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-800/60 border border-slate-200 dark:border-slate-800 hover:border-quest-purple/50 transition-all space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                    {lang.icon} {lang.name}
+                  </span>
+                  <Pill tone={analytics.isCourseCompleted ? 'emerald' : analytics.completedLevelsCount > 0 ? 'purple' : 'slate'}>
+                    {analytics.completedLevelsCount}/{analytics.publishedLevelsCount} Lvls
+                  </Pill>
+                </div>
+                <ProgressBar
+                  value={analytics.completedLevelsCount}
+                  max={Math.max(1, analytics.publishedLevelsCount)}
+                  size="sm"
+                  tone={analytics.isCourseCompleted ? 'emerald' : 'cyan'}
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {analytics.publishedUnitsCount} Published Unit{analytics.publishedUnitsCount === 1 ? '' : 's'}
+                  {analytics.draftUnitsCount > 0 ? ` • ${analytics.draftUnitsCount} Draft Expansion` : ' • Complete Curriculum'}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </Card>
 
         <div className="grid lg:grid-cols-12 gap-6">
           {/* 28-Day Activity Heatmap & Earned Badges */}

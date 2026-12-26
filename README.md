@@ -1,98 +1,74 @@
 # CODEQUEST 2.0
 
 > **Learn to Code. Play to Win. Level Up.**
-> A gamified programming education platform inspired by Duolingo — combining structured computer science pedagogy, server-authoritative XP rewards, sequential 80% mastery progression, achievement badges, `Asia/Kolkata` daily streaks & weekly leaderboards, and an isolated Monaco C Coding Playground.
+> A dynamic, multi-unit, unlimited-level gamified programming platform — built so learners master an entire language from **absolute Beginner → Intermediate → Advanced**, with zero arbitrary 10-level caps.
 
 ---
 
-## 1. Architecture & Feature Status Matrix
+## 1. Architecture & Verified Curriculum Coverage Matrix
 
-| Module | Status | Implementation Notes |
+| Track / Module | Status | Published Coverage (Dynamic — No Hardcoded Level Limits) |
 |---|---|---|
-| **Landing Page & Gaming UI System** | ✅ Completed | Dark/Light mode, reduced-motion accessibility, responsive desktop/tablet/mobile shell |
+| **C Programming** | ✅ Complete Published Track | **9 Published Units • 36 Levels • 360 Interactive Exercises + 22 Graded C Coding Labs (382 total quests)** across Beginner (U1–U3), Intermediate (U4–U6), and Advanced (U7–U9) |
+| **C++** | 🟡 Foundation Live + Expansion Drafts | **Unit 1 Published** (Modern C++ streams, references, `std::string`, 10 verified exercises) + **5 Draft Expansion Units** (OOP/RAII, STL, Templates/Exceptions, Smart Pointers/Move, Concurrency/DSA) |
+| **Python** | 🟡 Foundation Live + Expansion Drafts | **Unit 1 Published** (Syntax, dynamic objects, slicing, f-strings, 10 verified exercises) + **5 Draft Expansion Units** (Collections, Functions/Hints, OOP/Dataclasses, File/JSON/Testing, Decorators/Generators/Asyncio) |
+| **JavaScript** | 🟡 Foundation Live + Expansion Drafts | **Unit 1 Published** (ES6+ scope, `===`, `??`, template literals, 10 verified exercises) + **4 Draft Expansion Units** (Arrays/Objects, Closures/DOM, Event Loop/Promises/Fetch, Modules/Projects) |
+| **Java** | 🟡 Foundation Live + Expansion Drafts | **Unit 1 Published** (JVM bytecode, strict types, `.equals()`, `StringBuilder`, 10 verified exercises) + **3 Draft Expansion Units** (OOP/Records, Collections/Generics/Exceptions, Streams/Concurrency/JVM) |
+| **HTML & CSS** | 🟡 Foundation Live + Expansion Drafts | **Unit 1 Published** (Semantic HTML5 landmarks, accessible forms, WCAG, `border-box`, 10 verified exercises) + **3 Draft Expansion Units** (Cascade/Variables, Flexbox/Grid, Responsive/Motion Capstones) |
 | **Authentication & Route Protection** | ✅ Completed | Firebase Auth (`Email/Password`, `Google OAuth`, `Password Reset`) + automatic Local Persistent Sandbox fallback when `.env` is unconfigured |
-| **C Programming Curriculum (Unit 1)** | ✅ Completed | 10 sequential levels, 100 verified interactive exercises (7 formats) + 10 C Coding Lab challenges (110 total quests) |
-| **Authoritative XP & Reward Ledger** | ✅ Completed | Deterministic transaction IDs (`tx_{uid}_{sourceType}_{sourceId}`), idempotency, replay duplicate protection |
-| **Sequential Level Unlocking (80% Gate)** | ✅ Completed | Level `N` requires Level `N-1` passed with `>= 80%` accuracy; persists across refresh/logout |
-| **Badges & Achievement Engine** | ✅ Completed | 15 badges (`First Steps` L1, `Code Explorer` L10, `Fundamentals Boss Slayer`, `Flawless Compiler`, Streaks, L20–L100 milestones) + celebration modal |
-| **Daily Streaks & Daily Missions** | ✅ Completed | `Asia/Kolkata` (IST) qualifying activity policy, 3/7/15/30-day milestone rewards, 4 auto-verified daily missions |
+| **Dynamic Progression & Migration** | ✅ Completed | Unlimited units & levels, 80% accuracy gate, sequential cross-unit unlocking, independent per-language progress, non-destructive `v2 → v3` schema migration |
+| **XP, Streaks, Missions & Badges** | ✅ Completed | Idempotent XP ledger, every-10-level milestone badges (`10, 20, ..., 100` + dynamic `110, 120+`), unit completion badges, advanced topic honors, and `language_complete` mastery badges |
 | **Global, Weekly (IST) & Friends Leaderboards** | ✅ Completed | Top-3 podium, Monday–Sunday `Asia/Kolkata` weekly ledger filter, deterministic 4-tier tie-breaking, pagination, sticky user rank |
-| **Monaco C Coding Playground** | ✅ Completed (Requires `JUDGE0_API_URL` for live C compilation) | Full Monaco IDE + backend Judge0 proxy (`api/execute.js`) with 2s CPU limit, 128 MB RAM cap, rate limiting, and hidden test isolation. Never simulates compilation when unconfigured |
-| **Optional AI Programming Tutor** | ✅ Completed (Requires `AI_TUTOR_API_KEY` for live LLM hints) | 3-stage progressive hint architecture (`api/ai-tutor.js`) with 0 XP impact; transparently marked `Not Configured` when no API key is set |
-| **RBAC Admin Dashboard & Security Rules** | ✅ Completed | `firestore.rules`, `firestore.indexes.json`, `functions/index.js`, Custom Claims admin script (`functions/scripts/grantAdmin.js`) |
+| **Monaco Coding Playground** | ✅ Completed (Judge0 key required for live compilation) | Monaco IDE + **22 C Coding Labs** + rate-limited server-isolated Judge0 proxy (`api/execute.js`). Never simulates compilation when unconfigured |
+| **Optional AI Programming Tutor** | ✅ Completed (API key required for live AI hints) | 3-stage progressive hint proxy (`api/ai-tutor.js`) with 0 XP impact; clearly marked `Not Configured` when no API key is set |
+| **RBAC Admin Console & Security Rules** | ✅ Completed | Create/manage Languages, Units, Draft/Published Levels (enforcing 10+ verified Qs before publish), Questions, and Badges; `firestore.rules`, `firestore.indexes.json`, `functions/index.js` |
 
 ---
 
-## 2. Project Structure
+## 2. C Programming Complete Curriculum Outline (9 Units • 36 Levels)
+
+- **Beginner (Units 1–3, 15 Levels):**
+  - **Unit 1 — C Foundations, Toolchain & Formatted I/O (6 Levels):** Intro to Programming & C, Installation & Development Environment (`gcc`/`clang`/`-Wall -Wextra -std=c11`), Structure of a C Program, Variables & Constants, Data Types & ASCII/`sizeof`, Input/Output & Unit 1 Assessment.
+  - **Unit 2 — Operators, Expressions & Decision Branching (5 Levels):** Operators & Expressions, Conditional Statements, If-Else & Nested Conditions, Switch Statements, Control Flow & Fundamentals Unit Assessment.
+  - **Unit 3 — Iteration, Modular Functions, Arrays & Strings (4 Levels):** Loops (`while`, `do-while`, `for`), Nested Loops & 2D Grids, Functions Fundamentals, Arrays & Null-Terminated Strings Intro (Unit 3 Assessment).
+- **Intermediate (Units 4–6, 10 Levels):**
+  - **Unit 4 — Function Contracts, Recursion & Storage Lifetime (3 Levels):** Pass-by-Value & Array Decay, Recursion & Call Stack Mechanics, Storage Classes (`static`, `extern`, scope & lifetime).
+  - **Unit 5 — Pointers, Memory Addressing & String Engineering (3 Levels):** Pointers Fundamentals, Pointer Arithmetic & Array Duality, Strings & `<string.h>` Safe Handling.
+  - **Unit 6 — Structs, Heap Memory, Headers & File/CLI Systems (4 Levels):** Structures, Unions & Enumerations, Dynamic Memory Allocation (`malloc`/`calloc`/`realloc`/`free`), Preprocessor Directives & Header Guards, File Handling & CLI `argc`/`argv`.
+- **Advanced (Units 7–9, 11 Levels):**
+  - **Unit 7 — Function Pointers, Bitwise Systems & Modular Architecture (4 Levels):** Pointers to Structures & Function Pointers (`qsort`), Advanced Memory Management (`T **`, FAM), Bitwise Programming, Multi-File Projects & Opaque Pointers.
+  - **Unit 8 — Classic Data Structures in C (3 Levels):** Linked Lists (Singly & Doubly), Stacks & Circular Queues, Trees/BSTs & Graph Representations.
+  - **Unit 9 — Algorithms, Systems Optimization & Capstone Mastery (4 Levels):** Searching & Sorting Algorithms, Algorithmic Problem Solving (`prefix sums`, `sliding window`, `64-bit math`), Debugging/Sanitizers & Cache Locality, Practical C Capstone Projects & Final Mastery Assessment.
+
+---
+
+## 3. Hierarchical Data Architecture
 
 ```text
-codequest/
-├── api/                          # Vercel Serverless Backend Endpoints (Server-Only Secrets)
-│   ├── _challengesServerCatalog.js # Public + Server-Isolated Hidden C Test Suites
-│   ├── execute.js                # Judge0 Code Execution Proxy (rate-limited, sandboxed)
-│   └── ai-tutor.js               # Optional Progressive AI Tutor Proxy
-├── functions/                    # Firebase Cloud Functions (Authoritative Game Backend)
-│   ├── index.js                  # Atomic XP transactions, level completion, leaderboards, RBAC admin
-│   ├── package.json
-│   └── scripts/grantAdmin.js     # Firebase Admin SDK Custom Claims setup script
-├── src/
-│   ├── components/
-│   │   ├── layout/               # Navbar, AppShell, ProtectedRoute, AdminRoute, BadgeCelebrationModal
-│   │   ├── quiz/                 # QuestionRenderer (MCQ, T/F, Fill-Blank, Output, Error, Arrange, Debug)
-│   │   └── ui/                   # Reusable Design System (Button, Card, Modal, ProgressBar, Tabs, Toast)
-│   ├── contexts/                 # ThemeContext (Dark/Light + Reduced Motion), AuthContext
-│   ├── data/
-│   │   ├── badges.js             # 15 Progression, Mastery & Streak Badges
-│   │   ├── languages.js          # Modular Multi-Language Registry (C live; C++, Python, JS, Java, Web ready)
-│   │   └── curriculum/           # Unit 1 C Fundamentals: Levels 1–10 + 10 Coding Challenges
-│   ├── lib/                      # constants.js, timezone.js (Asia/Kolkata), firebase.js
-│   ├── pages/                    # All 11 Application Pages (Landing, Auth, Dashboard, Path, Lesson, Playground, Achievements, Leaderboard, Profile, Settings, Admin)
-│   ├── services/                 # gameEngine.js, backendService.js, codeExecutionService.js, aiTutorService.js
-│   └── test/                     # Vitest Automated Suites (Curriculum, XP, Leaderboards, Judge0 Proxy, Security, 18-Step E2E)
-├── firestore.rules               # Strict Firestore Security Rules (client write-locked XP/progress/badges)
-├── firestore.indexes.json        # Composite Firestore Indexes
-├── firebase.json                 # Firebase CLI & Emulator Suite Configuration
-├── vercel.json                   # Vercel SPA Rewrites, /api/* Routing & Security Headers
-└── .env.example                  # Documented Environment Variable Template
+Programming Language
+  → Learning Units (published | draft, unique unitId, stage, unitBonusXP, unit badge)
+    → Levels (published | draft, unique levelId, dynamic global sequential order 1..N)
+      → Lessons (topic, subtopics, objectives, concepts, code examples, real-world impact)
+        → Interactive Exercises (10+ per published level across 7 formats)
+          → Coding Challenges (Monaco + Judge0 public/hidden test suites)
+            → Unit & Full-Language Assessments
 ```
+
+- **No Hardcoded Level Limits:** All level counts, unit counts, Beginner/Intermediate/Advanced progress breakdowns, every-10-level milestones (`10, 20...100, 110+`), and course completion status are computed dynamically from published curriculum records.
+- **Safe Schema Migration (`v2 → v3`):** Existing learner accounts, XP transactions, streaks, and achievements are preserved untouched; legacy `c_level_06..c_level_10` progress docs are cleanly remapped to `c_unit_02` while maintaining completion status and best scores.
+- **Content Honesty:** Languages with `draft` expansion units clearly display draft status and **never** falsely report complete-track mastery until all units are published with 10+ verified exercises per level.
 
 ---
 
-## 3. Quick Start (Local Development)
+## 4. Quick Start & Verification
 
 ```bash
 cd codequest
 npm install
-npm run dev
+npm run dev      # Start local dev server (Sandbox mode works immediately with no .env keys)
+npm test         # Verify all 410+ exercises, progression, badges, migration, security & UI
+npm run build    # Produce code-split production bundle
 ```
 
-- **Out-of-the-Box Local Persistent Sandbox Mode:** If `.env` has no Firebase credentials yet, CODEQUEST runs automatically in **Local Persistent Sandbox Mode** (transparently badged in the UI) using the exact same idempotent transaction ledger, 80% accuracy gating, `Asia/Kolkata` weekly leaderboard math, and multi-account storage so you can register, play all 10 C levels, earn badges, and test leaderboards immediately.
-- **Sandbox Root Administrator Login (for local Admin Console testing):**
-  - Email: `admin@codequest.local`
-  - Password: `CodeQuestAdmin!2026`
-
-### Run Automated Tests & Production Build
-
-```bash
-npm test          # Runs all Vitest unit, security, proxy, and 18-step E2E integration tests
-npm run build     # Builds code-split production bundle into dist/
-```
-
----
-
-## 4. Configuring External Services
-
-1. Copy `.env.example` to `.env` (never commit `.env`!).
-2. **Firebase Cloud Mode:** Fill in `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, and `VITE_FIREBASE_APP_ID`.
-   - Deploy rules, indexes, and functions:
-     ```bash
-     firebase deploy --only firestore:rules,firestore:indexes,functions
-     ```
-   - Grant initial administrator Custom Claim:
-     ```bash
-     GOOGLE_APPLICATION_CREDENTIALS=./serviceAccountKey.json node functions/scripts/grantAdmin.js admin@yourdomain.com
-     ```
-3. **Judge0 C Code Execution (Backend Only):** Set `JUDGE0_API_URL`, `JUDGE0_API_KEY`, and `JUDGE0_API_HOST` in Vercel Environment Variables (or `functions/.env`).
-4. **Optional AI Tutor (Backend Only):** Set `AI_TUTOR_API_KEY` and `AI_TUTOR_MODEL` in Vercel Environment Variables.
-
-See [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) for the complete production deployment verification checklist.
+- **Sandbox Admin Account (local testing):** `admin@codequest.local` / `CodeQuestAdmin!2026`
+- See [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) for Firebase Cloud Functions, Firestore rules/indexes, Judge0, AI Tutor, and Vercel deployment steps.

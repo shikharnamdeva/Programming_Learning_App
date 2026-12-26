@@ -8,7 +8,7 @@ import {
   submitVerifiedQuestionAnswer,
   submitVerifiedLevelCompletion,
 } from '../services/backendService';
-import { getLevelsForUnit } from '../data/curriculum';
+import { getLevelsForUnit, getPublishedLevelsForLanguage } from '../data/curriculum';
 import {
   processVerifiedQuestion,
   recordQualifyingStreakActivity,
@@ -40,9 +40,10 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     resetSandboxDBForTests(Date.UTC(2026, 11, 26, 6, 30, 0)); // 2026-12-26 12:00 IST
   });
 
-  it('validates all 10 C Programming levels have 10+ unambiguous exercises whose reference answers pass evaluation', async () => {
-    const levels = getLevelsForUnit('c', 'c_unit_01');
-    expect(levels).toHaveLength(10);
+  it('validates all levels in C Unit 1 unlock sequentially and award unit bonus + unit badge on completion', async () => {
+    const allLevels = getPublishedLevelsForLanguage('c');
+    const unit1Levels = getLevelsForUnit('c', 'c_unit_01');
+    expect(unit1Levels.length).toBeGreaterThanOrEqual(5);
 
     const user = await registerAccount({
       email: 'curriculum_test@example.com',
@@ -51,7 +52,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
       avatarId: 'cyber-fox',
     });
 
-    for (const level of levels) {
+    for (const level of unit1Levels) {
       expect(level.questions.length).toBeGreaterThanOrEqual(10);
       expect(level.objectives.length).toBeGreaterThan(0);
 
@@ -63,7 +64,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
           languageId: 'c',
           levelId: level.id,
           levelOrder: level.order,
-          orderedLevels: levels,
+          orderedLevels: allLevels,
           question: q,
           answer,
         });
@@ -77,7 +78,8 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
         languageId: 'c',
         unitId: 'c_unit_01',
         level,
-        orderedUnitLevels: levels,
+        orderedCourseLevels: allLevels,
+        orderedUnitLevels: unit1Levels,
         correctCount,
         totalQuestions: level.questions.length,
       });
@@ -90,8 +92,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     const snap = await fetchLearnerSnapshot(user.uid);
     const unlockedBadgeIds = snap.achievements.map((a) => a.badgeId);
     expect(unlockedBadgeIds).toContain('first_steps');
-    expect(unlockedBadgeIds).toContain('code_explorer');
-    expect(unlockedBadgeIds).toContain('boss_challenger');
+    expect(unlockedBadgeIds).toContain('badge_c_unit_01');
     expect(unlockedBadgeIds).toContain('perfectionist');
 
     // Verify Unit 1 +100 XP bonus transaction exists once
@@ -101,7 +102,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
   });
 
   it('prevents duplicate XP rewards on question & level replays and persists across logout/login', async () => {
-    const levels = getLevelsForUnit('c', 'c_unit_01');
+    const levels = getPublishedLevelsForLanguage('c');
     const level1 = levels[0];
     const q1 = level1.questions[0];
 
@@ -142,9 +143,9 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     const failCompletion = await submitVerifiedLevelCompletion({
       uid: user.uid,
       languageId: 'c',
-      unitId: 'c_unit_01',
+      unitId: level1.unitId,
       level: level1,
-      orderedUnitLevels: levels,
+      orderedCourseLevels: levels,
       correctCount: 7,
       totalQuestions: 10,
     });
@@ -155,7 +156,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     expect(
       isLevelUnlocked(
         { userProgress: snap.progressMap },
-        { uid: user.uid, languageId: 'c', levelOrder: 2, orderedLevels: levels }
+        { uid: user.uid, languageId: 'c', levelId: levels[1].id, orderedLevels: levels }
       )
     ).toBe(false);
 
@@ -163,9 +164,9 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     const passCompletion = await submitVerifiedLevelCompletion({
       uid: user.uid,
       languageId: 'c',
-      unitId: 'c_unit_01',
+      unitId: level1.unitId,
       level: level1,
-      orderedUnitLevels: levels,
+      orderedCourseLevels: levels,
       correctCount: 8,
       totalQuestions: 10,
     });
@@ -176,9 +177,9 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
     const replayLevelCompletion = await submitVerifiedLevelCompletion({
       uid: user.uid,
       languageId: 'c',
-      unitId: 'c_unit_01',
+      unitId: level1.unitId,
       level: level1,
-      orderedUnitLevels: levels,
+      orderedCourseLevels: levels,
       correctCount: 9,
       totalQuestions: 10,
     });
@@ -196,7 +197,7 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
 
   it('blocks locked-level submission attempts and tracks consecutive Asia/Kolkata daily streaks + 3-day reward', async () => {
     const db = resetSandboxDBForTests(Date.UTC(2026, 11, 20, 10, 0, 0));
-    const levels = getLevelsForUnit('c', 'c_unit_01');
+    const levels = getPublishedLevelsForLanguage('c');
     const level2 = levels[1];
 
     db.users.u1 = { uid: 'u1', username: 'streaker', totalXP: 0, currentStreak: 0, longestStreak: 0 };
@@ -215,21 +216,18 @@ describe('CODEQUEST 2.0 — Curriculum Integrity & Authoritative Game Mechanics'
       })
     ).toThrow(/locked/i);
 
-    // Simulate 3 consecutive days in Asia/Kolkata
     const day1 = Date.UTC(2026, 11, 21, 10, 0, 0);
     const day2 = Date.UTC(2026, 11, 22, 10, 0, 0);
     const day3 = Date.UTC(2026, 11, 23, 10, 0, 0);
 
     expect(recordQualifyingStreakActivity(db, { uid: 'u1', now: day1 }).currentStreak).toBe(1);
-    // Same day again should not increment streak
     expect(recordQualifyingStreakActivity(db, { uid: 'u1', now: day1 + 3600000 }).currentStreak).toBe(1);
     expect(recordQualifyingStreakActivity(db, { uid: 'u1', now: day2 }).currentStreak).toBe(2);
 
     const day3Res = recordQualifyingStreakActivity(db, { uid: 'u1', now: day3 });
     expect(day3Res.currentStreak).toBe(3);
-    expect(day3Res.milestoneAwarded?.xpAwarded).toBe(20); // 3-day streak milestone +20 XP!
+    expect(day3Res.milestoneAwarded?.xpAwarded).toBe(20);
 
-    // Calling again on day 3 must NOT duplicate the 3-day +20 XP reward
     const day3Repeat = recordQualifyingStreakActivity(db, { uid: 'u1', now: day3 + 7200000 });
     expect(day3Repeat.milestoneAwarded).toBeNull();
   });

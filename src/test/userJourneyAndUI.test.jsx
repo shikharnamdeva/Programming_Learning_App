@@ -16,7 +16,7 @@ import {
   submitVerifiedLevelCompletion,
   fetchLeaderboard,
 } from '../services/backendService';
-import { getLevelsForUnit } from '../data/curriculum';
+import { getPublishedLevelsForLanguage } from '../data/curriculum';
 import { isLevelUnlocked } from '../services/gameEngine';
 
 function resolveAnswer(q) {
@@ -45,7 +45,7 @@ describe('CODEQUEST 2.0 — Full 18-Step Acceptance Journey & UI Integration', (
   });
 
   it('completes the full 18-step Section 19 learner journey end-to-end with verified persistence', async () => {
-    const levels = getLevelsForUnit('c', 'c_unit_01');
+    const levels = getPublishedLevelsForLanguage('c');
 
     // Step 1 & 2: Register a new user, log out, and log in
     const created = await registerAccount({
@@ -97,9 +97,9 @@ describe('CODEQUEST 2.0 — Full 18-Step Acceptance Journey & UI Integration', (
     const l1Summary = await submitVerifiedLevelCompletion({
       uid: loggedIn.uid,
       languageId: 'c',
-      unitId: 'c_unit_01',
+      unitId: level1.unitId,
       level: level1,
-      orderedUnitLevels: levels,
+      orderedCourseLevels: levels,
       correctCount: 9,
       totalQuestions: 10,
     });
@@ -134,9 +134,10 @@ describe('CODEQUEST 2.0 — Full 18-Step Acceptance Journey & UI Integration', (
     expect(replayRes.alreadyClaimed).toBe(true);
     expect((await fetchLearnerSnapshot(loggedIn.uid)).profile.totalXP).toBe(xpBeforeReplay);
 
-    // Step 13, 14, 15: Complete remaining Levels 2..10 -> unlock Code Explorer badge & unit/badge bonus XP
-    for (let idx = 1; idx < levels.length; idx += 1) {
-      const lvl = levels[idx];
+    // Step 13, 14, 15: Complete Levels 2..11 (crossing from Unit 1 -> Unit 2!) -> unlock Unit 1 badge, Code Explorer (10 levels), & Unit 2 badge
+    const milestoneTargetLevels = levels.slice(0, 11);
+    for (let idx = 1; idx < milestoneTargetLevels.length; idx += 1) {
+      const lvl = milestoneTargetLevels[idx];
       for (const q of lvl.questions) {
         await submitVerifiedQuestionAnswer({
           uid: loggedIn.uid,
@@ -151,16 +152,23 @@ describe('CODEQUEST 2.0 — Full 18-Step Acceptance Journey & UI Integration', (
       const done = await submitVerifiedLevelCompletion({
         uid: loggedIn.uid,
         languageId: 'c',
-        unitId: 'c_unit_01',
+        unitId: lvl.unitId,
         level: lvl,
-        orderedUnitLevels: levels,
+        orderedCourseLevels: levels,
         correctCount: lvl.questions.length,
         totalQuestions: lvl.questions.length,
       });
       expect(done.passed).toBe(true);
-      if (lvl.order === 10) {
+      if (lvl.order === 6) {
         expect(done.unitBonusAwarded).toBe(100);
+        expect(done.badgesUnlocked.some((b) => b.id === 'badge_c_unit_01')).toBe(true);
+      }
+      if (lvl.order === 10) {
         expect(done.badgesUnlocked.some((b) => b.id === 'code_explorer')).toBe(true);
+      }
+      if (lvl.order === 11) {
+        expect(done.unitBonusAwarded).toBe(100);
+        expect(done.badgesUnlocked.some((b) => b.id === 'badge_c_unit_02')).toBe(true);
       }
     }
 

@@ -8,16 +8,23 @@ import {
   Plus,
   Sparkles,
   Terminal,
+  Layers,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, StatCard, Tabs } from '../components/ui/DesignSystem';
 import { XP_REWARDS, LEVEL_PASS_THRESHOLD } from '../lib/constants';
-import { getAllLanguages, getLevelsForUnit } from '../data/curriculum';
+import {
+  getAllLanguages,
+  getUnitsForLanguage,
+  getPublishedLevelsForLanguage,
+} from '../data/curriculum';
 import {
   fetchAdminOverview,
-  adminCreateCustomQuestion,
   adminCreateCustomLanguage,
+  adminCreateCustomUnit,
+  adminCreateCustomLevel,
+  adminCreateCustomQuestion,
   adminUpsertBadge,
 } from '../services/backendService';
 
@@ -27,9 +34,24 @@ export default function AdminDashboardPage() {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Add Question Form
-  const levels = getLevelsForUnit('c', 'c_unit_01');
-  const [qLevelId, setQLevelId] = useState(levels[0]?.id || 'c_level_01');
+  const allLanguages = getAllLanguages();
+  const totalPublishedExercises = allLanguages.reduce(
+    (sum, l) => sum + (l.exercisesCount || 0),
+    0
+  );
+  const totalPublishedUnits = allLanguages.reduce(
+    (sum, l) => sum + (l.unitsCount || 0),
+    0
+  );
+  const totalPublishedLevels = allLanguages.reduce(
+    (sum, l) => sum + (l.levelsCount || 0),
+    0
+  );
+
+  // Add Question Form (dynamic across ANY language & level!)
+  const [qLangId, setQLangId] = useState('c');
+  const qAvailableLevels = getPublishedLevelsForLanguage(qLangId, { includeDrafts: true });
+  const [qLevelId, setQLevelId] = useState(qAvailableLevels[0]?.id || 'c_level_01');
   const [qType, setQType] = useState('mcq');
   const [qDifficulty, setQDifficulty] = useState('medium');
   const [qPrompt, setQPrompt] = useState('');
@@ -42,6 +64,24 @@ export default function AdminDashboardPage() {
   const [qHint, setQHint] = useState('');
   const [qExplanation, setQExplanation] = useState('');
 
+  // Add Dynamic Unit Form
+  const [uLangId, setULangId] = useState('c');
+  const [uId, setUId] = useState('');
+  const [uOrder, setUOrder] = useState(10);
+  const [uStage, setUStage] = useState('advanced');
+  const [uStatus, setUStatus] = useState('draft');
+  const [uTitle, setUTitle] = useState('');
+  const [uDesc, setUDesc] = useState('');
+
+  // Add Dynamic Draft Level Form
+  const [lvlLangId, setLvlLangId] = useState('c');
+  const lvlUnits = getUnitsForLanguage(lvlLangId, { includeDrafts: true });
+  const [lvlUnitId, setLvlUnitId] = useState(lvlUnits[0]?.id || 'c_unit_01');
+  const [lvlTitle, setLvlTitle] = useState('');
+  const [lvlSubtitle, setLvlSubtitle] = useState('');
+  const [lvlStage, setLvlStage] = useState('advanced');
+  const [lvlStatus, setLvlStatus] = useState('draft');
+
   // Add Language Form
   const [langId, setLangId] = useState('');
   const [langName, setLangName] = useState('');
@@ -53,8 +93,22 @@ export default function AdminDashboardPage() {
   const [badgeName, setBadgeName] = useState('');
   const [badgeDesc, setBadgeDesc] = useState('');
   const [badgeIcon, setBadgeIcon] = useState('🏅');
-  const [badgeCondVal, setBadgeCondVal] = useState(3);
-  const [badgeBonusXP, setBadgeBonusXP] = useState(40);
+  const [badgeCondVal, setBadgeCondVal] = useState(110);
+  const [badgeBonusXP, setBadgeBonusXP] = useState(260);
+
+  useEffect(() => {
+    const lvls = getPublishedLevelsForLanguage(qLangId, { includeDrafts: true });
+    if (lvls.length > 0 && !lvls.some((l) => l.id === qLevelId)) {
+      setQLevelId(lvls[0].id);
+    }
+  }, [qLangId, qLevelId]);
+
+  useEffect(() => {
+    const units = getUnitsForLanguage(lvlLangId, { includeDrafts: true });
+    if (units.length > 0 && !units.some((u) => u.id === lvlUnitId)) {
+      setLvlUnitId(units[0].id);
+    }
+  }, [lvlLangId, lvlUnitId]);
 
   const loadAdminData = useCallback(async () => {
     if (!user?.uid) return;
@@ -73,11 +127,54 @@ export default function AdminDashboardPage() {
     loadAdminData();
   }, [loadAdminData]);
 
+  const handleCreateUnit = async (e) => {
+    e.preventDefault();
+    try {
+      await adminCreateCustomUnit(user.uid, {
+        languageId: uLangId,
+        id: uId || undefined,
+        order: Number(uOrder),
+        stage: uStage,
+        status: uStatus,
+        title: uTitle,
+        description: uDesc,
+      });
+      pushToast(`Unit "${uTitle}" saved (${uStatus})!`, 'success');
+      setUId('');
+      setUTitle('');
+      setUDesc('');
+      await loadAdminData();
+    } catch (err) {
+      pushToast(err?.message || 'Could not create unit.', 'warning');
+    }
+  };
+
+  const handleCreateLevel = async (e) => {
+    e.preventDefault();
+    try {
+      await adminCreateCustomLevel(user.uid, {
+        languageId: lvlLangId,
+        unitId: lvlUnitId,
+        stage: lvlStage,
+        status: lvlStatus,
+        title: lvlTitle,
+        subtitle: lvlSubtitle,
+        questions: [],
+      });
+      pushToast(`Level "${lvlTitle}" saved as ${lvlStatus}!`, 'success');
+      setLvlTitle('');
+      setLvlSubtitle('');
+      await loadAdminData();
+    } catch (err) {
+      pushToast(err?.message || 'Could not create level.', 'warning');
+    }
+  };
+
   const handleCreateQuestion = async (e) => {
     e.preventDefault();
     try {
       await adminCreateCustomQuestion(user.uid, {
-        languageId: 'c',
+        languageId: qLangId,
         levelId: qLevelId,
         type: qType,
         difficulty: qDifficulty,
@@ -88,7 +185,7 @@ export default function AdminDashboardPage() {
         hint: qHint,
         explanation: qExplanation,
       });
-      pushToast('Question added to curriculum!', 'success');
+      pushToast('Verified exercise added to curriculum!', 'success');
       setQPrompt('');
       setQSnippet('');
       setQOpt0('');
@@ -145,8 +242,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const allLanguages = getAllLanguages();
-
   return (
     <AppShell>
       <div className="space-y-6">
@@ -159,7 +254,7 @@ export default function AdminDashboardPage() {
               CODEQUEST Administration Console
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Manage programming languages, levels, verified exercises, badges, learner progress, and content reports.
+              Dynamically author unlimited languages, units, draft/published levels, verified exercises, badges, and inspect reports.
             </p>
           </div>
 
@@ -168,7 +263,7 @@ export default function AdminDashboardPage() {
             onChange={setActiveTab}
             tabs={[
               { id: 'overview', label: 'Overview & Users', icon: Users },
-              { id: 'curriculum', label: 'Courses & Questions', icon: BookOpen },
+              { id: 'curriculum', label: 'Units, Levels & Questions', icon: BookOpen },
               { id: 'badges', label: 'Badges & XP Rules', icon: Award },
               {
                 id: 'reports',
@@ -180,7 +275,7 @@ export default function AdminDashboardPage() {
           />
         </div>
 
-        {/* Top Metrics */}
+        {/* Dynamic Top Metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <StatCard
             icon={Users}
@@ -197,10 +292,10 @@ export default function AdminDashboardPage() {
             tone="emerald"
           />
           <StatCard
-            icon={BookOpen}
-            label="C Exercises Live"
-            value={110 + (overview?.customQuestions?.length || 0)}
-            subtext="10 Levels + 10 Code Labs"
+            icon={Layers}
+            label="Published Curriculum"
+            value={`${totalPublishedLevels} Levels`}
+            subtext={`${totalPublishedUnits} Units • ${totalPublishedExercises} Quests`}
             tone="cyan"
           />
           <StatCard
@@ -224,7 +319,7 @@ export default function AdminDashboardPage() {
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500">
                     <th className="py-2.5 px-3">Coder</th>
                     <th className="py-2.5 px-3">Email</th>
-                    <th className="py-2.5 px-3">Levels</th>
+                    <th className="py-2.5 px-3">Completed Levels</th>
                     <th className="py-2.5 px-3">Streak</th>
                     <th className="py-2.5 px-3">Role</th>
                     <th className="py-2.5 px-3 text-right">Verified XP</th>
@@ -237,7 +332,9 @@ export default function AdminDashboardPage() {
                         {u.avatarEmoji} @{u.username}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-slate-500 font-mono">{u.email}</td>
-                      <td className="py-2.5 px-3">{u.completedLevelsCount}/10</td>
+                      <td className="py-2.5 px-3 font-mono">
+                        {u.completedLevelsCount} levels ({String(u.selectedLanguage || 'c').toUpperCase()})
+                      </td>
                       <td className="py-2.5 px-3">🔥 {u.currentStreak}d</td>
                       <td className="py-2.5 px-3">
                         {u.isAdmin ? <Pill tone="emerald">Admin</Pill> : <Pill tone="slate">Learner</Pill>}
@@ -253,179 +350,342 @@ export default function AdminDashboardPage() {
           </Card>
         )}
 
-        {/* TAB 2: COURSES & QUESTION AUTHORING */}
+        {/* TAB 2: COURSES, UNITS, LEVELS & QUESTION AUTHORING */}
         {activeTab === 'curriculum' && (
-          <div className="grid lg:grid-cols-12 gap-6">
-            <Card className="lg:col-span-7 space-y-4">
-              <h2 className="font-display font-bold text-lg">Add Verified Exercise to Level</h2>
-              <form onSubmit={handleCreateQuestion} className="space-y-3 text-sm">
-                <div className="grid sm:grid-cols-3 gap-3">
-                  <select
-                    value={qLevelId}
-                    onChange={(e) => setQLevelId(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  >
-                    {levels.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        L{l.order}: {l.title}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={qType}
-                    onChange={(e) => setQType(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  >
-                    <option value="mcq">Multiple Choice (+5 XP)</option>
-                    <option value="predict_output">Predict Output (+10 XP)</option>
-                    <option value="find_error">Find Error (+10 XP)</option>
-                  </select>
-                  <select
-                    value={qDifficulty}
-                    onChange={(e) => setQDifficulty(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </div>
-
-                <input
-                  type="text"
-                  required
-                  value={qPrompt}
-                  onChange={(e) => setQPrompt(e.target.value)}
-                  placeholder="Question prompt..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                />
-                <textarea
-                  rows={2}
-                  value={qSnippet}
-                  onChange={(e) => setQSnippet(e.target.value)}
-                  placeholder="Optional C code snippet..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-950 text-slate-100 border border-slate-800 font-mono text-xs"
-                />
-                <div className="grid sm:grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    required
-                    value={qOpt0}
-                    onChange={(e) => setQOpt0(e.target.value)}
-                    placeholder="Option A (Index 0)"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={qOpt1}
-                    onChange={(e) => setQOpt1(e.target.value)}
-                    placeholder="Option B (Index 1)"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={qOpt2}
-                    onChange={(e) => setQOpt2(e.target.value)}
-                    placeholder="Option C (Index 2)"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={qOpt3}
-                    onChange={(e) => setQOpt3(e.target.value)}
-                    placeholder="Option D (Index 3)"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                </div>
-                <div className="grid sm:grid-cols-2 gap-2">
-                  <select
-                    value={qCorrectIdx}
-                    onChange={(e) => setQCorrectIdx(Number(e.target.value))}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  >
-                    <option value={0}>Correct: Option A</option>
-                    <option value={1}>Correct: Option B</option>
-                    <option value={2}>Correct: Option C</option>
-                    <option value={3}>Correct: Option D</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={qHint}
-                    onChange={(e) => setQHint(e.target.value)}
-                    placeholder="Progressive hint..."
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                </div>
-                <textarea
-                  rows={2}
-                  required
-                  value={qExplanation}
-                  onChange={(e) => setQExplanation(e.target.value)}
-                  placeholder="Detailed explanation (why correct & why distractors fail)..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                />
-                <Button type="submit" icon={Plus}>
-                  Publish Exercise
-                </Button>
-              </form>
-            </Card>
-
-            <Card className="lg:col-span-5 space-y-4">
-              <h2 className="font-display font-bold text-lg">Register Programming Language</h2>
-              <form onSubmit={handleCreateLanguage} className="space-y-3 text-sm">
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    required
-                    value={langId}
-                    onChange={(e) => setLangId(e.target.value)}
-                    placeholder="ID (e.g. rust)"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={langName}
-                    onChange={(e) => setLangName(e.target.value)}
-                    placeholder="Name (Rust)"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                  <input
-                    type="text"
-                    value={langIcon}
-                    onChange={(e) => setLangIcon(e.target.value)}
-                    placeholder="Emoji"
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                  />
-                </div>
-                <input
-                  type="text"
-                  required
-                  value={langTagline}
-                  onChange={(e) => setLangTagline(e.target.value)}
-                  placeholder="Track tagline..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
-                />
-                <Button type="submit" variant="cyan" size="sm" icon={Plus}>
-                  Create Language Track
-                </Button>
-              </form>
-
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                <p className="text-xs font-bold uppercase text-slate-500">Registered Tracks ({allLanguages.length})</p>
-                {allLanguages.map((l) => (
-                  <div key={l.id} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50 dark:bg-navy-800">
-                    <span>
-                      {l.icon} <strong>{l.name}</strong>
-                    </span>
-                    <Pill tone={l.status === 'available' ? 'emerald' : 'slate'}>{l.status}</Pill>
+          <div className="space-y-6">
+            <div className="grid lg:grid-cols-12 gap-6">
+              {/* Add Verified Question */}
+              <Card className="lg:col-span-7 space-y-4">
+                <h2 className="font-display font-bold text-lg">Add Verified Exercise to Any Level</h2>
+                <form onSubmit={handleCreateQuestion} className="space-y-3 text-sm">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <select
+                      value={qLangId}
+                      onChange={(e) => setQLangId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {allLanguages.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.icon} {l.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={qLevelId}
+                      onChange={(e) => setQLevelId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {qAvailableLevels.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          L{l.order}: {l.title} ({l.status})
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                ))}
-              </div>
-            </Card>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <select
+                      value={qType}
+                      onChange={(e) => setQType(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="mcq">Multiple Choice (+5 XP)</option>
+                      <option value="predict_output">Predict Output (+10 XP)</option>
+                      <option value="find_error">Find Error (+10 XP)</option>
+                    </select>
+                    <select
+                      value={qDifficulty}
+                      onChange={(e) => setQDifficulty(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="easy">Easy</option>
+                      <option value="medium">Medium</option>
+                      <option value="hard">Hard</option>
+                    </select>
+                  </div>
+
+                  <input
+                    type="text"
+                    required
+                    value={qPrompt}
+                    onChange={(e) => setQPrompt(e.target.value)}
+                    placeholder="Question prompt..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <textarea
+                    rows={2}
+                    value={qSnippet}
+                    onChange={(e) => setQSnippet(e.target.value)}
+                    placeholder="Optional code snippet..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950 text-slate-100 border border-slate-800 font-mono text-xs"
+                  />
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={qOpt0}
+                      onChange={(e) => setQOpt0(e.target.value)}
+                      placeholder="Option A (Index 0)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={qOpt1}
+                      onChange={(e) => setQOpt1(e.target.value)}
+                      placeholder="Option B (Index 1)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={qOpt2}
+                      onChange={(e) => setQOpt2(e.target.value)}
+                      placeholder="Option C (Index 2)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={qOpt3}
+                      onChange={(e) => setQOpt3(e.target.value)}
+                      placeholder="Option D (Index 3)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <select
+                      value={qCorrectIdx}
+                      onChange={(e) => setQCorrectIdx(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value={0}>Correct: Option A</option>
+                      <option value={1}>Correct: Option B</option>
+                      <option value={2}>Correct: Option C</option>
+                      <option value={3}>Correct: Option D</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={qHint}
+                      onChange={(e) => setQHint(e.target.value)}
+                      placeholder="Progressive hint..."
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    required
+                    value={qExplanation}
+                    onChange={(e) => setQExplanation(e.target.value)}
+                    placeholder="Detailed explanation..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <Button type="submit" icon={Plus}>
+                    Publish Exercise
+                  </Button>
+                </form>
+              </Card>
+
+              {/* Register Language + Curriculum Coverage Matrix */}
+              <Card className="lg:col-span-5 space-y-4">
+                <h2 className="font-display font-bold text-lg">Register Programming Language</h2>
+                <form onSubmit={handleCreateLanguage} className="space-y-3 text-sm">
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={langId}
+                      onChange={(e) => setLangId(e.target.value)}
+                      placeholder="ID (e.g. rust)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={langName}
+                      onChange={(e) => setLangName(e.target.value)}
+                      placeholder="Name (Rust)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      value={langIcon}
+                      onChange={(e) => setLangIcon(e.target.value)}
+                      placeholder="Emoji"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={langTagline}
+                    onChange={(e) => setLangTagline(e.target.value)}
+                    placeholder="Track tagline..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <Button type="submit" variant="cyan" size="sm" icon={Plus}>
+                    Create Language Track
+                  </Button>
+                </form>
+
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <p className="text-xs font-bold uppercase text-slate-500">
+                    Dynamic Track Status ({allLanguages.length})
+                  </p>
+                  {allLanguages.map((l) => (
+                    <div key={l.id} className="flex items-center justify-between gap-2 text-xs p-2.5 rounded-lg bg-slate-50 dark:bg-navy-800">
+                      <span className="truncate">
+                        {l.icon} <strong>{l.name}</strong> ({l.unitsCount}U / {l.levelsCount}L)
+                      </span>
+                      <Pill tone={l.isCompleteCurriculumPublished ? 'emerald' : l.levelsCount > 0 ? 'cyan' : 'slate'}>
+                        {l.isCompleteCurriculumPublished ? 'Full Track' : l.draftUnitsCount > 0 ? `+${l.draftUnitsCount} Draft U` : 'Draft'}
+                      </Pill>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+
+            {/* Dynamic Unit & Level Authoring (Supports Unlimited Expansion) */}
+            <div className="grid lg:grid-cols-2 gap-6">
+              <Card className="space-y-4">
+                <h2 className="font-display font-bold text-lg">Create Dynamic Learning Unit</h2>
+                <form onSubmit={handleCreateUnit} className="space-y-3 text-sm">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={uLangId}
+                      onChange={(e) => setULangId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {allLanguages.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={uId}
+                      onChange={(e) => setUId(e.target.value)}
+                      placeholder="unit_id (optional)"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      value={uOrder}
+                      onChange={(e) => setUOrder(Number(e.target.value))}
+                      placeholder="Order"
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    />
+                    <select
+                      value={uStage}
+                      onChange={(e) => setUStage(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="beginner">Beginner</option>
+                      <option value="intermediate">Intermediate</option>
+                      <option value="advanced">Advanced</option>
+                    </select>
+                    <select
+                      value={uStatus}
+                      onChange={(e) => setUStatus(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="draft">Draft</option>
+                      <option value="published">Published</option>
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={uTitle}
+                    onChange={(e) => setUTitle(e.target.value)}
+                    placeholder="Unit title (e.g. Unit 10: Network Sockets & POSIX IPC)"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    value={uDesc}
+                    onChange={(e) => setUDesc(e.target.value)}
+                    placeholder="Unit description..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <Button type="submit" size="sm" icon={Plus}>
+                    Save Learning Unit
+                  </Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-4">
+                <h2 className="font-display font-bold text-lg">Create Draft Level (Quality Gate: 10+ Qs to Publish)</h2>
+                <form onSubmit={handleCreateLevel} className="space-y-3 text-sm">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={lvlLangId}
+                      onChange={(e) => setLvlLangId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {allLanguages.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={lvlUnitId}
+                      onChange={(e) => setLvlUnitId(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {lvlUnits.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          U{u.order}: {u.title} ({u.status || 'published'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={lvlStage}
+                      onChange={(e) => setLvlStage(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="beginner">Beginner</option>
+                      <option value="intermediate">Intermediate</option>
+                      <option value="advanced">Advanced</option>
+                    </select>
+                    <select
+                      value={lvlStatus}
+                      onChange={(e) => setLvlStatus(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      <option value="draft">Draft (Authoring)</option>
+                      <option value="published">Published (Needs 10+ Qs)</option>
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={lvlTitle}
+                    onChange={(e) => setLvlTitle(e.target.value)}
+                    placeholder="Level title..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    value={lvlSubtitle}
+                    onChange={(e) => setLvlSubtitle(e.target.value)}
+                    placeholder="Level subtitle..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
+                  />
+                  <Button type="submit" variant="secondary" size="sm" icon={Plus}>
+                    Save Level
+                  </Button>
+                </form>
+              </Card>
+            </div>
           </div>
         )}
 
@@ -474,7 +734,7 @@ export default function AdminDashboardPage() {
                     <input
                       type="number"
                       min={1}
-                      max={200}
+                      max={1000}
                       value={badgeCondVal}
                       onChange={(e) => setBadgeCondVal(Number(e.target.value))}
                       className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700"
@@ -510,6 +770,10 @@ export default function AdminDashboardPage() {
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-quest-purple/10 border border-quest-purple/25">
                   <span className="font-bold">Sequential Pass Accuracy Gate</span>
                   <Pill tone="purple">{LEVEL_PASS_THRESHOLD}% Minimum</Pill>
+                </div>
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/25">
+                  <span className="font-bold">Auto Milestone Badges</span>
+                  <Pill tone="cyan">Every 10 Levels (Unlimited: 10, 20...100, 110+)</Pill>
                 </div>
               </div>
             </Card>

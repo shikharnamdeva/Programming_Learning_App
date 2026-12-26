@@ -225,11 +225,77 @@ export const completeLevel = onCall(async (request) => {
 
   const progRef = db.collection('userProgress').doc(`${uid}_${languageId}_${levelId}`);
 
+  const MILESTONE_CATALOG = {
+    10: { id: 'code_explorer', name: 'Code Explorer (10 Levels)', bonusXP: 75 },
+    20: { id: 'logic_master', name: 'Logic Master (20 Levels)', bonusXP: 100 },
+    30: { id: 'loop_champion', name: 'Systems Builder (30 Levels)', bonusXP: 125 },
+    40: { id: 'array_architect', name: 'Polyglot Engineer (40 Levels)', bonusXP: 150 },
+    50: { id: 'function_wizard', name: 'Function Wizard (50 Levels)', bonusXP: 175 },
+    60: { id: 'pointer_pro', name: 'Memory Virtuoso (60 Levels)', bonusXP: 200 },
+    70: { id: 'debugging_detective', name: 'Debugging Detective (70 Levels)', bonusXP: 225 },
+    80: { id: 'code_warrior', name: 'Code Warrior (80 Levels)', bonusXP: 250 },
+    90: { id: 'systems_titan', name: 'Systems Titan (90 Levels)', bonusXP: 275 },
+    100: { id: 'programming_legend', name: 'Programming Legend (100 Levels)', bonusXP: 500 },
+  };
+
   const result = await db.runTransaction(async (t) => {
+    // ── PHASE 1: ALL FIRESTORE READS BEFORE ANY WRITES ──
     const progSnap = await t.get(progRef);
     const prev = progSnap.exists ? progSnap.data() : null;
     const wasCompleted = prev?.status === 'completed';
 
+    let txRef = null;
+    let txSnap = null;
+    let unitTxRef = null;
+    let unitTxSnap = null;
+    let completedCount = 0;
+    let unitCompletedNow = false;
+    const pendingMilestones = [];
+
+    if (passed) {
+      const txId = buildTxId(uid, 'level_completion', `${languageId}_${levelId}`);
+      txRef = db.collection('xpTransactions').doc(txId);
+      const [levelTxRead, allProgSnap] = await Promise.all([
+        t.get(txRef),
+        t.get(db.collection('userProgress').where('uid', '==', uid).where('status', '==', 'completed')),
+      ]);
+      txSnap = levelTxRead;
+
+      const completedByLangAndLevel = new Set(
+        allProgSnap.docs.map((d) => {
+          const data = d.data();
+          return `${data.languageId || 'c'}::${data.levelId}`;
+        })
+      );
+      completedByLangAndLevel.add(`${languageId}::${levelId}`);
+      completedCount = completedByLangAndLevel.size;
+
+      unitCompletedNow =
+        unitLevels.length > 0 &&
+        unitLevels.every((ul) => completedByLangAndLevel.has(`${languageId}::${ul.id}`));
+
+      if (unitCompletedNow) {
+        const unitTxId = buildTxId(uid, 'unit_completion', `${languageId}_${resolvedUnitId}`);
+        unitTxRef = db.collection('xpTransactions').doc(unitTxId);
+        unitTxSnap = await t.get(unitTxRef);
+      }
+
+      const maxTenMilestone = Math.floor(completedCount / 10) * 10;
+      for (let m = 10; m <= maxTenMilestone; m += 10) {
+        const meta = MILESTONE_CATALOG[m] || {
+          id: `milestone_levels_${m}`,
+          name: `Grandmaster Vanguard (${m} Levels)`,
+          bonusXP: 150 + m,
+        };
+        const achRef = db.collection('userAchievements').doc(`${uid}_${meta.id}`);
+        const achSnap = await t.get(achRef);
+        if (!achSnap.exists) {
+          pendingMilestones.push({ ...meta, achRef });
+        }
+      }
+    }
+
+    // ── PHASE 2: ALL FIRESTORE WRITES ──
     t.set(
       progRef,
       {
@@ -252,12 +318,9 @@ export const completeLevel = onCall(async (request) => {
     const badgesUnlocked = [];
 
     if (passed) {
-      const txId = buildTxId(uid, 'level_completion', `${languageId}_${levelId}`);
-      const txRef = db.collection('xpTransactions').doc(txId);
-      const txSnap = await t.get(txRef);
       let addedXP = 0;
 
-      if (!txSnap.exists) {
+      if (txRef && txSnap && !txSnap.exists) {
         levelBonusAwarded = XP_REWARDS.level_completion;
         addedXP += levelBonusAwarded;
         t.set(txRef, {
@@ -272,58 +335,41 @@ export const completeLevel = onCall(async (request) => {
         });
       }
 
-      // Query user's verified completed levels count dynamically
-      const allProgSnap = await t.get(
-        db.collection('userProgress').where('uid', '==', uid).where('status', '==', 'completed')
-      );
-      const completedIds = new Set(allProgSnap.docs.map((d) => d.data().levelId));
-      completedIds.add(levelId);
-      const completedCount = completedIds.size;
-
-      // Dynamic Unit Completion check
-      if (unitLevels.length > 0 && unitLevels.every((ul) => completedIds.has(ul.id))) {
-        const unitTxId = buildTxId(uid, 'unit_completion', `${languageId}_${resolvedUnitId}`);
-        const unitTxRef = db.collection('xpTransactions').doc(unitTxId);
-        const unitTxSnap = await t.get(unitTxRef);
-        if (!unitTxSnap.exists) {
-          unitBonusAwarded = XP_REWARDS.unit_completion;
-          addedXP += unitBonusAwarded;
-          t.set(unitTxRef, {
-            uid,
-            sourceType: 'unit_completion',
-            sourceId: `${languageId}_${resolvedUnitId}`,
-            amount: unitBonusAwarded,
-            istDateKey,
-            weekId,
-            verified: true,
-            createdAt: now,
-          });
-        }
+      if (unitTxRef && unitTxSnap && !unitTxSnap.exists) {
+        unitBonusAwarded = XP_REWARDS.unit_completion;
+        addedXP += unitBonusAwarded;
+        t.set(unitTxRef, {
+          uid,
+          sourceType: 'unit_completion',
+          sourceId: `${languageId}_${resolvedUnitId}`,
+          amount: unitBonusAwarded,
+          istDateKey,
+          weekId,
+          verified: true,
+          createdAt: now,
+        });
       }
 
-      // Dynamic Every-10-Levels Milestone Badges (10, 20, 30, ..., 90, 100, 110, 120... unlimited!)
-      const maxTenMilestone = Math.floor(completedCount / 10) * 10;
-      for (let m = 10; m <= maxTenMilestone; m += 10) {
-        const badgeId = `milestone_levels_${m}`;
-        const achRef = db.collection('userAchievements').doc(`${uid}_${badgeId}`);
-        const achSnap = await t.get(achRef);
-        if (!achSnap.exists) {
-          const bonusXP = Math.min(500, 50 + m * 2);
-          const bTxRef = db.collection('xpTransactions').doc(buildTxId(uid, 'badge_bonus', badgeId));
-          t.set(bTxRef, {
-            uid,
-            sourceType: 'badge_bonus',
-            sourceId: badgeId,
-            amount: bonusXP,
-            istDateKey,
-            weekId,
-            verified: true,
-            createdAt: now,
-          });
-          t.set(achRef, { uid, badgeId, unlockedAt: now, bonusXpAwarded: bonusXP });
-          addedXP += bonusXP;
-          badgesUnlocked.push({ id: badgeId, name: `${m}-Level Milestone`, bonusXpAwarded: bonusXP });
-        }
+      for (const meta of pendingMilestones) {
+        const bTxRef = db.collection('xpTransactions').doc(buildTxId(uid, 'badge_bonus', meta.id));
+        t.set(bTxRef, {
+          uid,
+          sourceType: 'badge_bonus',
+          sourceId: meta.id,
+          amount: meta.bonusXP,
+          istDateKey,
+          weekId,
+          verified: true,
+          createdAt: now,
+        });
+        t.set(meta.achRef, {
+          uid,
+          badgeId: meta.id,
+          unlockedAt: now,
+          bonusXpAwarded: meta.bonusXP,
+        });
+        addedXP += meta.bonusXP;
+        badgesUnlocked.push({ id: meta.id, name: meta.name, bonusXpAwarded: meta.bonusXP });
       }
 
       if (addedXP > 0) {
@@ -339,7 +385,7 @@ export const completeLevel = onCall(async (request) => {
       }
     }
 
-    return { passed, accuracy, levelBonusAwarded, unitBonusAwarded, badgesUnlocked };
+    return { passed, accuracy, levelBonusAwarded, unitBonusAwarded, unitCompletedNow, badgesUnlocked };
   });
 
   return result;
