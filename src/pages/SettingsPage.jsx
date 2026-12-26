@@ -34,7 +34,7 @@ import {
 import { getFirebaseSetupStatus } from '../lib/firebase';
 
 export default function SettingsPage() {
-  const { user, updateProfile, resetPassword, logout, pushToast } = useAuth();
+  const { user, updateProfile, resetPassword, sendVerificationEmail, logout, pushToast } = useAuth();
   const { theme, setTheme, reducedMotion, toggleReducedMotion } = useTheme();
   const fbStatus = getFirebaseSetupStatus();
 
@@ -44,6 +44,8 @@ export default function SettingsPage() {
 
   // Core profile settings draft
   const [username, setUsername] = useState(user?.username || '');
+  const [displayName, setDisplayName] = useState(user?.displayName || '');
+  const [bio, setBio] = useState(user?.bio || '');
   const [dailyGoalXP, setDailyGoalXP] = useState(user?.dailyGoalXP || 50);
   const [notifications, setNotifications] = useState(
     user?.notifications || {
@@ -74,6 +76,8 @@ export default function SettingsPage() {
   // Sync local draft when signed-in user identity changes (account switch)
   useEffect(() => {
     setUsername(user?.username || '');
+    setDisplayName(user?.displayName || '');
+    setBio(user?.bio || '');
     setDailyGoalXP(user?.dailyGoalXP || 50);
     setNotifications(
       user?.notifications || {
@@ -121,6 +125,8 @@ export default function SettingsPage() {
 
     return (
       username !== (user?.username || '') ||
+      displayName !== (user?.displayName || '') ||
+      bio !== (user?.bio || '') ||
       Number(dailyGoalXP) !== Number(user?.dailyGoalXP || 50) ||
       notifChanged ||
       avatarId !== (user?.avatarId || AVATAR_PRESETS[0].id) ||
@@ -128,7 +134,7 @@ export default function SettingsPage() {
       Boolean(pendingPhoto) ||
       markedForRemoval
     );
-  }, [username, dailyGoalXP, notifications, avatarId, avatarType, pendingPhoto, markedForRemoval, user]);
+  }, [username, displayName, bio, dailyGoalXP, notifications, avatarId, avatarType, pendingPhoto, markedForRemoval, user]);
 
   // Warn user if attempting to leave browser tab with unsaved changes
   useEffect(() => {
@@ -260,6 +266,8 @@ export default function SettingsPage() {
     try {
       const profilePatch = {
         username,
+        displayName,
+        bio,
         avatarId,
         avatarType,
         dailyGoalXP: Number(dailyGoalXP),
@@ -303,7 +311,9 @@ export default function SettingsPage() {
       await updateProfile(profilePatch, { silent: true });
 
       // Step 3: ONLY AFTER profile update succeeds, clean up obsolete asset!
+      // (In Neon Object Storage mode, PUT /profile performs post-commit cleanup server-side.)
       const shouldDeleteOld =
+        !fbStatus.neonConfigured &&
         previousSavedPhotoId &&
         ((newlyUploadedAsset && newlyUploadedAsset.assetId !== previousSavedPhotoId) ||
           markedForRemoval);
@@ -416,6 +426,42 @@ export default function SettingsPage() {
                   <option value={100}>Serious — 100 XP / day</option>
                   <option value={150}>Hardcore — 150 XP / day</option>
                 </select>
+              </div>
+
+              <div>
+                <label htmlFor="settings-display-name" className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Display Name
+                </label>
+                <input
+                  id="settings-display-name"
+                  type="text"
+                  maxLength={60}
+                  placeholder="Your full name or handle"
+                  value={displayName}
+                  onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    setSaveStage('');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="settings-bio" className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Coder Bio
+                </label>
+                <textarea
+                  id="settings-bio"
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Tell fellow questers what languages and projects you are building..."
+                  value={bio}
+                  onChange={(e) => {
+                    setBio(e.target.value);
+                    setSaveStage('');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700 text-sm resize-y"
+                />
               </div>
             </div>
 
@@ -729,9 +775,28 @@ export default function SettingsPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <Button variant="secondary" size="sm" icon={KeyRound} onClick={handlePasswordReset}>
-              Send Password Reset
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" icon={KeyRound} onClick={handlePasswordReset}>
+                Send Password Reset
+              </Button>
+              {fbStatus.neonConfigured && !user?.emailVerified && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={ShieldCheck}
+                  onClick={async () => {
+                    try {
+                      const res = await sendVerificationEmail(user?.email);
+                      pushToast(res.message, 'info');
+                    } catch (err) {
+                      pushToast(err?.message || 'Could not send verification email.', 'warning');
+                    }
+                  }}
+                >
+                  Verify Email
+                </Button>
+              )}
+            </div>
             <Button variant="danger" size="sm" icon={LogOut} onClick={logout}>
               Sign Out
             </Button>

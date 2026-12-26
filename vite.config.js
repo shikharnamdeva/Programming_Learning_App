@@ -12,6 +12,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-neon': ['@neon/auth'],
           'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/functions'],
           'vendor-monaco': ['@monaco-editor/react'],
           'vendor-icons': ['lucide-react'],

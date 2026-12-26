@@ -93,10 +93,17 @@ export default function ProfilePage() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
-                  @{user?.username}
+                  {user?.displayName && user.displayName !== user?.username
+                    ? `${user.displayName} (@${user?.username})`
+                    : `@${user?.username}`}
                 </h1>
                 <Pill tone="purple">{league.name}</Pill>
               </div>
+              {user?.bio && (
+                <p className="text-sm text-slate-700 dark:text-slate-300 max-w-xl">
+                  {user.bio}
+                </p>
+              )}
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                 Primary Track: {activeLang.icon} {activeLang.name} • Joined{' '}
                 {user?.createdAt

@@ -17,8 +17,10 @@ functions/.env.*
 serviceAccountKey.json
 *-firebase-adminsdk-*.json
 
-# Firebase & Vercel caches
+# Firebase, Neon & Vercel caches
 .firebase/
+.neon
+.neon/
 firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*

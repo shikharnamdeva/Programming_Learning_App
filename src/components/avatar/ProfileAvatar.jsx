@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AVATAR_PRESETS } from '../../lib/constants';
 import {
   resolveCustomAvatarUrl,
+  clearAvatarUrlCache,
   subscribeToAvatarCacheChanges,
 } from '../../services/avatarStorageService';
 
@@ -71,6 +72,7 @@ export function ProfileAvatar({
 
   const [resolvedUrl, setResolvedUrl] = useState(overrideSrc || null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [retriedExpiredUrl, setRetriedExpiredUrl] = useState(false);
   const [cacheEpoch, setCacheEpoch] = useState(0);
 
   // Re-resolve when centralized avatar cache updates for this user (or globally on switch)
@@ -85,6 +87,7 @@ export function ProfileAvatar({
 
   useEffect(() => {
     setImgFailed(false);
+    setRetriedExpiredUrl(false);
 
     if (overrideSrc) {
       setResolvedUrl(overrideSrc);
@@ -138,7 +141,14 @@ export function ProfileAvatar({
             alt={label}
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"
-            onError={() => setImgFailed(true)}
+            onError={() => {
+              if (!retriedExpiredUrl && photoId && !overrideSrc) {
+                setRetriedExpiredUrl(true);
+                clearAvatarUrlCache(uid);
+              } else {
+                setImgFailed(true);
+              }
+            }}
             className="w-full h-full object-cover object-center"
           />
         ) : (

@@ -3,6 +3,7 @@ import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { getNeonSetupStatus, isNeonBackendActive } from './neonAuth';
 
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 
@@ -62,16 +63,31 @@ export const isFirebaseStorageConfigured = Boolean(isFirebaseConfigured && fireb
 export { firebaseApp, firebaseAuth, firebaseDb, firebaseFunctions, firebaseStorage, googleProvider };
 
 export function getFirebaseSetupStatus() {
+  const neonStatus = getNeonSetupStatus();
+  if (isNeonBackendActive()) {
+    return {
+      configured: true,
+      neonConfigured: true,
+      storageConfigured: true,
+      emulators: false,
+      projectId: 'neon-postgres',
+      providerBadge: 'Neon Auth + Postgres',
+      modeLabel: neonStatus.modeLabel,
+      avatarStorageLabel: neonStatus.avatarStorageLabel,
+    };
+  }
   return {
     configured: isFirebaseConfigured,
+    neonConfigured: false,
     storageConfigured: isFirebaseStorageConfigured,
     emulators: useFirebaseEmulators,
     projectId: firebaseConfig.projectId || null,
+    providerBadge: isFirebaseConfigured ? 'Firebase Auth' : 'Local Sandbox Auth',
     modeLabel: isFirebaseConfigured
       ? useFirebaseEmulators
         ? 'Firebase Emulator Suite'
         : `Firebase Cloud (${firebaseConfig.projectId})`
-      : 'Local Persistent Sandbox (Firebase .env Not Configured)',
+      : 'Local Persistent Sandbox (Neon / Firebase .env Not Configured)',
     avatarStorageLabel: isFirebaseStorageConfigured
       ? `Firebase Storage (${firebaseConfig.storageBucket})`
       : 'Browser IndexedDB (Local device only — does not sync across devices)',

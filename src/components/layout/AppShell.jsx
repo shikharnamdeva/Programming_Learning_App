@@ -184,7 +184,11 @@ export function AppShell({ children }) {
           <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 px-1">
             <Database className="w-3.5 h-3.5 text-quest-cyan shrink-0" />
             <span className="truncate" title={fbStatus.modeLabel}>
-              {fbStatus.configured ? 'Firebase Cloud' : 'Local Sandbox Mode'}
+              {fbStatus.neonConfigured
+                ? 'Neon Postgres + Auth'
+                : fbStatus.configured
+                ? 'Firebase Cloud'
+                : 'Local Sandbox Mode'}
             </span>
           </div>
 

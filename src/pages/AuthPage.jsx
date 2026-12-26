@@ -106,7 +106,7 @@ export default function AuthPage() {
             Back to Home
           </Link>
           <Pill tone={fbStatus.configured ? 'emerald' : 'cyan'}>
-            {fbStatus.configured ? 'Firebase Auth' : 'Local Sandbox Auth'}
+            {fbStatus.providerBadge || (fbStatus.configured ? 'Firebase Auth' : 'Local Sandbox Auth')}
           </Pill>
         </div>
 
@@ -280,8 +280,8 @@ export default function AuthPage() {
                     id="cq-password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={6}
-                    placeholder="Minimum 6 characters"
+                    minLength={fbStatus.neonConfigured ? 8 : 6}
+                    placeholder={fbStatus.neonConfigured ? 'Minimum 8 characters' : 'Minimum 6 characters'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-800 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-quest-purple"
@@ -338,7 +338,7 @@ export default function AuthPage() {
                 onClick={handleGoogleLogin}
                 className="w-full"
               >
-                Continue with Google {fbStatus.configured ? '' : '(Requires Firebase .env)'}
+                Continue with Google {fbStatus.configured ? '' : '(Requires Cloud Auth .env)'}
               </Button>
             </>
           )}

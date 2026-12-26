@@ -72,3 +72,36 @@ npm run build    # Produce code-split production bundle
 
 - **Sandbox Admin Account (local testing):** `admin@codequest.local` / `CodeQuestAdmin!2026`
 - See [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md) for Firebase Cloud Functions, Firestore rules/indexes, Judge0, AI Tutor, and Vercel deployment steps.
+
+---
+
+## 5. Neon Cloud Backend Integration (Managed Better Auth + Postgres RLS + Object Storage + Functions)
+
+CodeQuest integrates a full Neon cloud backend (`neon.ts`) alongside its existing UI:
+
+- **Authentication:** Neon Managed Better Auth (`@neon/auth` in `src/lib/neonAuth.js`) with email/password registration, username collection, persistent sessions across page refresh, password reset, email verification, and Google OAuth.
+- **Database & Row-Level Security:** Neon Lakebase PostgreSQL (`migrations/001_neon_auth_profiles_storage_rls.sql`) storing `public.profiles`, `public.user_files`, `public.user_learner_state`, and `public.leaderboard_profiles` linked via `UUID` foreign keys to `neon_auth."user"(id)`. All user-owned tables enforce `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and transaction-scoped `SET LOCAL ROLE codequest_app_user` (`NOBYPASSRLS`).
+- **Private Profile Picture Storage:** Neon Object Storage private `avatars` bucket with short-lived presigned `PUT`/`GET` URLs, server-side JPEG/PNG/WEBP magic-byte & 20-MP validation, ownership checks in `public.user_files`, and post-commit cleanup of replaced avatars.
+- **Backend API:** Deployed as a Node.js 24 Neon Function (`neon-functions/codequest-api/index.js`) verifying Ed25519 JWTs via `NEON_AUTH_JWKS_URL`.
+
+### Neon Setup & Verification Commands
+
+```bash
+# 1. Link your Neon project & pull branch server variables into gitignored .env.local
+npx neon@latest link
+
+# 2. Provision Neon Auth, private `avatars` bucket, and `codequestapi` Neon Function
+npx neon@latest deploy
+
+# 3. Apply PostgreSQL tables, indexes, least-privilege role, and forced RLS policies
+npm run db:migrate
+
+# 4. Set public Vite frontend endpoints in .env.local (placeholders shown in .env.example)
+# VITE_NEON_AUTH_URL=https://<your-auth-endpoint>.neonauth.<region>.aws.neon.tech/<dbname>/auth
+# VITE_NEON_API_URL=https://<your-branch-id>-codequestapi.compute.<cell>.<region>.aws.neon.tech
+
+# 5. Run unit tests, production build, and live Neon E2E & bundle secret audit
+npm test
+npm run build
+npm run verify:neon
+```

@@ -8,6 +8,7 @@ import {
   loginWithEmail,
   loginWithGoogle,
   requestPasswordReset,
+  requestEmailVerification,
   logoutAccount,
   updatePermittedUserProfile,
   fetchLearnerSnapshot,
@@ -109,6 +110,10 @@ export function AuthProvider({ children }) {
     return requestPasswordReset(email);
   };
 
+  const sendVerificationEmail = async (email) => {
+    return requestEmailVerification(email || user?.email);
+  };
+
   const logout = async () => {
     const prevUid = user?.uid;
     await logoutAccount();
@@ -138,6 +143,7 @@ export function AuthProvider({ children }) {
         login,
         googleLogin,
         resetPassword,
+        sendVerificationEmail,
         logout,
         updateProfile,
         refreshSnapshot,

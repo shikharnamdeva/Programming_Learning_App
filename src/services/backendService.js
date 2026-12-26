@@ -32,6 +32,21 @@ import {
   firebaseFunctions,
   googleProvider,
 } from '../lib/firebase';
+import {
+  isNeonBackendActive,
+  getNeonAuthClient,
+} from '../lib/neonAuth';
+import {
+  clearNeonSessionMemoryCache,
+  getNeonSessionMemoryCache,
+  setNeonSessionMemoryCache,
+  neonCheckUsernameAvailable,
+  neonFetchProfileAndSnapshot,
+  neonInitializeProfile,
+  neonUpdateProfile,
+  neonSaveLearnerState,
+  neonFetchLeaderboard,
+} from './neonApiService';
 import { AVATAR_PRESETS } from '../lib/constants';
 import { getISTDateKey, getISTWeekWindow } from '../lib/timezone';
 import { INITIAL_LANGUAGES } from '../data/languages';
@@ -441,6 +456,142 @@ function sanitizeUsername(raw = '') {
 }
 
 const sandboxAuthListeners = new Set();
+const neonAuthListeners = new Set();
+
+function notifyNeonAuthListeners(profileOrNull) {
+  neonAuthListeners.forEach((cb) => {
+    try {
+      cb(profileOrNull);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+/**
+ * Hydrates a lightweight single-user gameEngine state container from Neon PostgreSQL snapshot,
+ * runs a verified gameEngine mutation, and persists the resulting state back to Neon PostgreSQL.
+ */
+async function mutateNeonLearnerState(uid, mutator) {
+  let cached = getNeonSessionMemoryCache();
+  if (!cached || cached.profile?.uid !== uid) {
+    cached = await neonFetchProfileAndSnapshot();
+  }
+  const profile = { ...cached.profile };
+  const snap = cached.snapshot || {};
+
+  const txMap = {};
+  (snap.transactions || []).forEach((tx) => {
+    if (tx?.id) txMap[tx.id] = { ...tx, uid };
+  });
+
+  const achMap = {};
+  (snap.achievements || []).forEach((a) => {
+    const key = a.id || `${uid}_${a.badgeId}`;
+    achMap[key] = { ...a, id: key, uid };
+  });
+
+  const actMap = {};
+  Object.entries(snap.activityMap || {}).forEach(([dk, val]) => {
+    actMap[`${uid}_${dk}`] = { ...val, uid, dateKey: dk };
+  });
+
+  const todayKey = getISTDateKey();
+  const missionMap = {};
+  (snap.completedMissionsToday || []).forEach((mId) => {
+    missionMap[`${uid}_${todayKey}_${mId}`] = { uid, dateKey: todayKey, missionId: mId };
+  });
+
+  const tempDb = ensureExtendedCollections({
+    users: { [uid]: { ...profile } },
+    publicProfiles: {
+      [uid]: {
+        uid,
+        username: profile.username,
+        avatarId: profile.avatarId,
+        avatarEmoji: profile.avatarEmoji,
+        totalXP: profile.totalXP || 0,
+        currentStreak: profile.currentStreak || 0,
+        longestStreak: profile.longestStreak || 0,
+        completedLevelsCount: Object.values(snap.progressMap || {}).filter(
+          (p) => p?.status === 'completed'
+        ).length,
+        badgesCount: (snap.achievements || []).length,
+      },
+    },
+    userProgress: { ...(snap.progressMap || {}) },
+    userAchievements: achMap,
+    xpTransactions: txMap,
+    dailyActivity: actMap,
+    dailyMissions: missionMap,
+    friendships: {},
+    badges: [...INITIAL_BADGES],
+    learningTelemetry: {
+      [uid]: snap.learningTelemetry || {
+        lessonsStarted: {},
+        studyCompleted: {},
+        videosOpened: {},
+        lastVisitedLesson: null,
+      },
+    },
+  });
+
+  const outcome = mutator(tempDb);
+
+  const nextProfile = tempDb.users[uid];
+  const nextProgressMap = {};
+  Object.entries(tempDb.userProgress).forEach(([k, v]) => {
+    if (v?.uid === uid) nextProgressMap[k] = v;
+  });
+  const nextAchievements = Object.values(tempDb.userAchievements).filter((a) => a.uid === uid);
+  const nextTransactions = Object.values(tempDb.xpTransactions)
+    .filter((t) => t.uid === uid)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const nextActivityMap = {};
+  Object.values(tempDb.dailyActivity).forEach((a) => {
+    if (a?.uid === uid && a.dateKey) nextActivityMap[a.dateKey] = a;
+  });
+  const nextMissionsToday = Object.values(tempDb.dailyMissions)
+    .filter((m) => m?.uid === uid && m.dateKey === todayKey)
+    .map((m) => m.missionId);
+  const nextTelemetry = tempDb.learningTelemetry[uid] || {};
+
+  await neonSaveLearnerState({
+    progressMap: nextProgressMap,
+    achievements: nextAchievements,
+    transactions: nextTransactions,
+    activityMap: nextActivityMap,
+    completedMissionsToday: nextMissionsToday,
+    learningTelemetry: nextTelemetry,
+    totalXP: nextProfile.totalXP || 0,
+    currentStreak: nextProfile.currentStreak || 0,
+    longestStreak: nextProfile.longestStreak || 0,
+  });
+
+  const updatedSnapshot = {
+    profile: nextProfile,
+    progressMap: nextProgressMap,
+    achievements: nextAchievements,
+    transactions: nextTransactions,
+    activityMap: nextActivityMap,
+    todayActivity: nextActivityMap[todayKey] || {
+      xpEarnedToday: 0,
+      correctQuestions: 0,
+      codeExercisesSolved: 0,
+      lessonsCompleted: 0,
+    },
+    completedMissionsToday: nextMissionsToday,
+    friendships: [],
+    learningTelemetry: nextTelemetry,
+  };
+
+  setNeonSessionMemoryCache({
+    profile: nextProfile,
+    snapshot: updatedSnapshot,
+  });
+  notifyNeonAuthListeners(nextProfile);
+  return outcome;
+}
 
 function notifySandboxAuthListeners() {
   const sessionUid = localStorage.getItem(SANDBOX_SESSION_KEY);
@@ -481,6 +632,35 @@ export function getDynamicCatalogAdditions() {
 registerDynamicAdditionsGetter(getDynamicCatalogAdditions);
 
 export function subscribeToAuthChanges(callback) {
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    neonAuthListeners.add(callback);
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const sessionRes = await authClient.getSession();
+        const authUser = sessionRes?.data?.user || null;
+        if (!authUser) {
+          clearNeonSessionMemoryCache();
+          if (!cancelled) callback(null);
+          return;
+        }
+        const { profile } = await neonFetchProfileAndSnapshot();
+        if (!cancelled) callback(profile);
+      } catch (err) {
+        console.error('[CODEQUEST NEON] Session restore failed:', err);
+        clearNeonSessionMemoryCache();
+        if (!cancelled) callback(null);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      neonAuthListeners.delete(callback);
+    };
+  }
+
   if (isFirebaseConfigured && firebaseAuth) {
     return onAuthStateChanged(firebaseAuth, async (fbUser) => {
       if (!fbUser) {
@@ -544,7 +724,14 @@ export function subscribeToAuthChanges(callback) {
   };
 }
 
-export async function registerAccount({ email, password, username, avatarId = 'cyber-fox' }) {
+export async function registerAccount({
+  email,
+  password,
+  username,
+  displayName = '',
+  bio = '',
+  avatarId = 'cyber-fox',
+}) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanUsername = sanitizeUsername(username);
   if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -553,11 +740,46 @@ export async function registerAccount({ email, password, username, avatarId = 'c
   if (!cleanUsername || cleanUsername.length < 3) {
     throw new Error('Username must be at least 3 alphanumeric characters.');
   }
-  if (!password || String(password).length < 6) {
-    throw new Error('Password must be at least 6 characters long.');
+  const minPwLen = isNeonBackendActive() ? 8 : 6;
+  if (!password || String(password).length < minPwLen) {
+    throw new Error(`Password must be at least ${minPwLen} characters long.`);
   }
 
   const av = resolveAvatar(avatarId);
+
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    const avail = await neonCheckUsernameAvailable(cleanUsername);
+    if (!avail?.available) {
+      throw new Error(avail?.reason || `Username "@${cleanUsername}" is already taken.`);
+    }
+
+    const cleanDisplayName = String(displayName || cleanUsername).trim().slice(0, 60);
+    const cleanBio = String(bio || '').trim().slice(0, 500);
+
+    const signUpRes = await authClient.signUp.email({
+      email: cleanEmail,
+      password: String(password),
+      name: cleanDisplayName,
+    });
+
+    if (signUpRes?.error) {
+      throw new Error(
+        signUpRes.error.message || 'Could not create account. Email may already be registered.'
+      );
+    }
+
+    await neonInitializeProfile({
+      username: cleanUsername,
+      avatarId: av.id,
+      displayName: cleanDisplayName,
+      bio: cleanBio,
+    });
+
+    const { profile } = await neonFetchProfileAndSnapshot();
+    notifyNeonAuthListeners(profile);
+    return profile;
+  }
 
   if (isFirebaseConfigured && firebaseAuth) {
     const q = query(
@@ -630,6 +852,8 @@ export async function registerAccount({ email, password, username, avatarId = 'c
   db.users[uid] = {
     uid,
     username: cleanUsername,
+    displayName: String(displayName || cleanUsername).trim().slice(0, 60),
+    bio: String(bio || '').trim().slice(0, 500),
     email: cleanEmail,
     avatarId: av.id,
     avatarEmoji: av.emoji,
@@ -667,6 +891,20 @@ export async function loginWithEmail({ email, password }) {
     throw new Error('Please enter both email and password.');
   }
 
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    const signInRes = await authClient.signIn.email({
+      email: cleanEmail,
+      password: String(password),
+    });
+    if (signInRes?.error) {
+      throw new Error(signInRes.error.message || 'Invalid email or password.');
+    }
+    const { profile } = await neonFetchProfileAndSnapshot();
+    notifyNeonAuthListeners(profile);
+    return profile;
+  }
+
   if (isFirebaseConfigured && firebaseAuth) {
     const cred = await signInWithEmailAndPassword(firebaseAuth, cleanEmail, password);
     const tokenResult = await cred.user.getIdTokenResult();
@@ -693,6 +931,20 @@ export async function loginWithEmail({ email, password }) {
 }
 
 export async function loginWithGoogle() {
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    const callbackURL =
+      typeof window !== 'undefined' ? `${window.location.origin}/dashboard` : '/dashboard';
+    const res = await authClient.signIn.social({
+      provider: 'google',
+      callbackURL,
+    });
+    if (res?.error) {
+      throw new Error(res.error.message || 'Google Sign-In failed.');
+    }
+    return res?.data || { redirecting: true };
+  }
+
   if (!isFirebaseConfigured || !firebaseAuth || !googleProvider) {
     throw new Error(
       'Google Sign-In requires Firebase OAuth credentials in .env. Please register or log in with email & password while running in Local Sandbox Mode.'
@@ -711,6 +963,23 @@ export async function requestPasswordReset(email) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !cleanEmail.includes('@')) {
     throw new Error('Please enter a valid email address.');
+  }
+
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    const redirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/auth?mode=login` : '/auth';
+    const res = await authClient.requestPasswordReset({
+      email: cleanEmail,
+      redirectTo,
+    });
+    if (res?.error) {
+      throw new Error(res.error.message || 'Could not send password reset email.');
+    }
+    return {
+      sent: true,
+      message: `Password reset instructions sent to ${cleanEmail} via Neon Managed Auth.`,
+    };
   }
 
   if (isFirebaseConfigured && firebaseAuth) {
@@ -734,7 +1003,41 @@ export async function requestPasswordReset(email) {
   };
 }
 
+export async function requestEmailVerification(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    const callbackURL =
+      typeof window !== 'undefined' ? `${window.location.origin}/settings` : '/settings';
+    const res = await authClient.sendVerificationEmail({
+      email: cleanEmail,
+      callbackURL,
+    });
+    if (res?.error) {
+      throw new Error(res.error.message || 'Could not send verification email.');
+    }
+    return {
+      sent: true,
+      message: `Verification email sent to ${cleanEmail}.`,
+    };
+  }
+  return {
+    sent: false,
+    message: 'Email verification requires Neon Managed Auth configuration.',
+  };
+}
+
 export async function logoutAccount() {
+  if (isNeonBackendActive()) {
+    const authClient = getNeonAuthClient();
+    await authClient.signOut();
+    clearNeonSessionMemoryCache();
+    notifyNeonAuthListeners(null);
+    return;
+  }
   if (isFirebaseConfigured && firebaseAuth) {
     await signOut(firebaseAuth);
     return;
@@ -756,6 +1059,16 @@ export async function updatePermittedUserProfile(uid, updates = {}) {
     }
     safePatch.username = cleanUsername;
     publicPatch.username = cleanUsername;
+  }
+
+  if (updates.displayName !== undefined) {
+    const cleanDisplayName = String(updates.displayName || '').trim().slice(0, 60);
+    safePatch.displayName = cleanDisplayName;
+    publicPatch.displayName = cleanDisplayName;
+  }
+
+  if (updates.bio !== undefined) {
+    safePatch.bio = String(updates.bio || '').trim().slice(0, 500);
   }
 
   if (updates.avatarId !== undefined) {
@@ -811,6 +1124,15 @@ export async function updatePermittedUserProfile(uid, updates = {}) {
     };
   }
 
+  if (isNeonBackendActive()) {
+    // Never send short-lived presigned URLs as permanent DB strings; send only verified file UUID reference
+    const neonPatch = { ...safePatch };
+    delete neonPatch.avatarPhotoUrl;
+    const updatedProfile = await neonUpdateProfile(neonPatch);
+    notifyNeonAuthListeners(updatedProfile);
+    return updatedProfile;
+  }
+
   if (isFirebaseConfigured && firebaseDb) {
     if (safePatch.username) {
       const q = query(
@@ -851,6 +1173,33 @@ export async function updatePermittedUserProfile(uid, updates = {}) {
 
 export async function fetchLearnerSnapshot(uid) {
   if (!uid) throw new Error('Authentication required.');
+
+  if (isNeonBackendActive()) {
+    const { profile, snapshot } = await neonFetchProfileAndSnapshot();
+    const todayKey = getISTDateKey();
+    const activityMap = snapshot?.activityMap || {};
+    return {
+      profile,
+      progressMap: snapshot?.progressMap || {},
+      achievements: snapshot?.achievements || [],
+      transactions: snapshot?.transactions || [],
+      activityMap,
+      todayActivity: activityMap[todayKey] || {
+        xpEarnedToday: 0,
+        correctQuestions: 0,
+        codeExercisesSolved: 0,
+        lessonsCompleted: 0,
+      },
+      completedMissionsToday: snapshot?.completedMissionsToday || [],
+      friendships: [],
+      learningTelemetry: snapshot?.learningTelemetry || {
+        lessonsStarted: {},
+        studyCompleted: {},
+        videosOpened: {},
+        lastVisitedLesson: null,
+      },
+    };
+  }
 
   if (isFirebaseConfigured && firebaseDb) {
     const [userSnap, progSnap, achSnap, txSnap, actSnap, misSnap, friendsReqSnap, friendsRecSnap] =
@@ -974,6 +1323,21 @@ export async function submitVerifiedQuestionAnswer({
 }) {
   if (!uid) throw new Error('Authentication required.');
 
+  if (isNeonBackendActive()) {
+    return mutateNeonLearnerState(uid, (tempDb) =>
+      processVerifiedQuestion(tempDb, {
+        uid,
+        languageId,
+        levelId,
+        question,
+        answer,
+        orderedLevels,
+        levelOrder,
+        now: Date.now(),
+      })
+    );
+  }
+
   if (isFirebaseConfigured && firebaseFunctions) {
     const fn = httpsCallable(firebaseFunctions, 'submitQuestionAnswer');
     const response = await fn({
@@ -1013,6 +1377,22 @@ export async function submitVerifiedLevelCompletion({
 }) {
   if (!uid) throw new Error('Authentication required.');
 
+  if (isNeonBackendActive()) {
+    return mutateNeonLearnerState(uid, (tempDb) =>
+      processVerifiedLevelCompletion(tempDb, {
+        uid,
+        languageId,
+        unitId: unitId || level.unitId,
+        level,
+        orderedCourseLevels,
+        orderedUnitLevels,
+        correctCount,
+        totalQuestions,
+        now: Date.now(),
+      })
+    );
+  }
+
   if (isFirebaseConfigured && firebaseFunctions) {
     const fn = httpsCallable(firebaseFunctions, 'completeLevel');
     const response = await fn({
@@ -1044,6 +1424,35 @@ export async function submitVerifiedLevelCompletion({
 
 export async function recordVerifiedCodingChallengePass({ uid, challengeId, languageId = 'c' }) {
   if (!uid || !challengeId) throw new Error('Invalid coding challenge submission.');
+
+  if (isNeonBackendActive()) {
+    return mutateNeonLearnerState(uid, (db) => {
+      const now = Date.now();
+      const tx = applyIdempotentXP(db, {
+        uid,
+        sourceType: 'coding_challenge',
+        sourceId: challengeId,
+        amount: 20,
+        metadata: { languageId },
+        now,
+      });
+      const todayKey = getISTDateKey(now);
+      const actKey = `${uid}_${todayKey}`;
+      if (!tx.alreadyClaimed && db.dailyActivity[actKey]) {
+        db.dailyActivity[actKey].codeExercisesSolved += 1;
+      }
+      const streakResult = recordQualifyingStreakActivity(db, { uid, now });
+      const missionsUnlocked = evaluateDailyMissions(db, { uid, now });
+      const badgesUnlocked = evaluateAndUnlockBadges(db, { uid, now });
+      return {
+        xpAwarded: tx.awarded,
+        alreadyClaimed: tx.alreadyClaimed,
+        streakResult,
+        missionsUnlocked,
+        badgesUnlocked,
+      };
+    });
+  }
 
   if (isFirebaseConfigured && firebaseFunctions) {
     return null;
@@ -1087,6 +1496,54 @@ export async function fetchLeaderboard({
   page = 1,
   pageSize = 20,
 }) {
+  if (isNeonBackendActive()) {
+    try {
+      const remote = await neonFetchLeaderboard();
+      const db = loadSandboxDB();
+      const merged = {
+        ...db,
+        publicProfiles: { ...db.publicProfiles },
+        xpTransactions: { ...db.xpTransactions },
+      };
+      (remote?.entries || []).forEach((entry) => {
+        merged.publicProfiles[entry.uid] = {
+          uid: entry.uid,
+          username: entry.username,
+          displayName: entry.displayName,
+          avatarType: 'preset',
+          avatarId: entry.avatarId || 'cyber-fox',
+          avatarEmoji: entry.avatarEmoji || '🦊',
+          totalXP: entry.totalXP || 0,
+          currentStreak: entry.currentStreak || 0,
+          longestStreak: entry.longestStreak || 0,
+          completedLevelsCount: entry.completedLevelsCount || 0,
+          badgesCount: entry.badgesCount || 0,
+          createdAt: Date.now(),
+        };
+        if ((entry.totalXP || 0) > 0) {
+          merged.xpTransactions[`neon_lb_${entry.uid}`] = {
+            id: `neon_lb_${entry.uid}`,
+            uid: entry.uid,
+            sourceType: 'verified_neon',
+            sourceId: `neon_${entry.uid}`,
+            amount: entry.totalXP,
+            createdAt: Date.now(),
+          };
+        }
+      });
+      return computeLeaderboardRankings(merged, {
+        boardType,
+        friendsScope,
+        currentUid,
+        page,
+        pageSize,
+        now: Date.now(),
+      });
+    } catch {
+      // fall through to local leaderboard view if unauthenticated
+    }
+  }
+
   if (isFirebaseConfigured && firebaseFunctions) {
     const fn = httpsCallable(firebaseFunctions, 'getLeaderboard');
     const res = await fn({ boardType, friendsScope, page, pageSize });
@@ -1458,6 +1915,30 @@ export async function recordLessonStudyActivity({
   markStudyCompleted = false,
 }) {
   if (!uid || !languageId || !levelId) return null;
+  if (isNeonBackendActive()) {
+    return mutateNeonLearnerState(uid, (db) => {
+      const now = Date.now();
+      if (!db.learningTelemetry[uid]) {
+        db.learningTelemetry[uid] = {
+          lessonsStarted: {},
+          studyCompleted: {},
+          videosOpened: {},
+          lastVisitedLesson: null,
+        };
+      }
+      const tel = db.learningTelemetry[uid];
+      const key = `${languageId}_${levelId}`;
+      if (!tel.lessonsStarted[key]) tel.lessonsStarted[key] = now;
+      if (markStudyCompleted) tel.studyCompleted[key] = now;
+      tel.lastVisitedLesson = {
+        languageId,
+        unitId: unitId || '',
+        levelId,
+        visitedAt: now,
+      };
+      return { ...tel };
+    });
+  }
   if (isFirebaseConfigured) return { ok: true };
 
   const db = loadSandboxDB();
@@ -1493,6 +1974,21 @@ export async function recordLessonStudyActivity({
  */
 export async function recordVideoLectureOpened({ uid, languageId, levelId, videoId }) {
   if (!uid || !videoId) return null;
+  if (isNeonBackendActive()) {
+    return mutateNeonLearnerState(uid, (db) => {
+      if (!db.learningTelemetry[uid]) {
+        db.learningTelemetry[uid] = {
+          lessonsStarted: {},
+          studyCompleted: {},
+          videosOpened: {},
+          lastVisitedLesson: null,
+        };
+      }
+      const key = `${languageId || 'c'}_${levelId || 'lesson'}_${videoId}`;
+      db.learningTelemetry[uid].videosOpened[key] = Date.now();
+      return { ok: true };
+    });
+  }
   if (isFirebaseConfigured) return { ok: true };
 
   const db = loadSandboxDB();
@@ -1515,6 +2011,34 @@ export async function recordVideoLectureOpened({ uid, languageId, levelId, video
  */
 export async function recordDebuggingLabPass({ uid, labId, languageId = 'c' }) {
   if (!uid || !labId) throw new Error('Invalid debugging lab verification.');
+  if (isNeonBackendActive()) {
+    return mutateNeonLearnerState(uid, (db) => {
+      const now = Date.now();
+      const tx = applyIdempotentXP(db, {
+        uid,
+        sourceType: 'debug_lab',
+        sourceId: labId,
+        amount: 15,
+        metadata: { languageId },
+        now,
+      });
+      const todayKey = getISTDateKey(now);
+      const actKey = `${uid}_${todayKey}`;
+      if (!tx.alreadyClaimed && db.dailyActivity[actKey]) {
+        db.dailyActivity[actKey].codeExercisesSolved += 1;
+      }
+      const streakResult = recordQualifyingStreakActivity(db, { uid, now });
+      const missionsUnlocked = evaluateDailyMissions(db, { uid, now });
+      const badgesUnlocked = evaluateAndUnlockBadges(db, { uid, now });
+      return {
+        xpAwarded: tx.awarded,
+        alreadyClaimed: tx.alreadyClaimed,
+        streakResult,
+        missionsUnlocked,
+        badgesUnlocked,
+      };
+    });
+  }
   if (isFirebaseConfigured && firebaseFunctions) return null;
 
   const db = loadSandboxDB();

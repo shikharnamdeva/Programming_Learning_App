@@ -24,12 +24,20 @@ import {
   firebaseStorage,
   isFirebaseStorageConfigured,
 } from '../lib/firebase';
+import { isNeonBackendActive } from '../lib/neonAuth';
+import {
+  neonUploadPrivateAvatar,
+  neonGetPrivateAvatarUrl,
+  neonDeletePrivateAvatar,
+} from './neonApiService';
 import {
   AVATAR_ALLOWED_MIME_TYPES,
   AVATAR_MAX_BYTES,
   generateAvatarAssetId,
   getExtensionForMime,
 } from '../lib/avatarValidation';
+
+const UUID_ASSET_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const IDB_NAME = 'codequest_avatars_v1';
 const IDB_VERSION = 1;
@@ -190,6 +198,25 @@ export async function storeCustomAvatarAsset({
   const ext = getExtensionForMime(resolvedMime);
   const version = Date.now();
 
+  // 1. Neon Object Storage Mode (Private bucket + short-lived presigned PUT/GET URLs)
+  if (isNeonBackendActive()) {
+    const uploaded = await neonUploadPrivateAvatar({
+      blob,
+      mimeType: resolvedMime,
+      onProgress,
+    });
+    const cacheKey = makeCacheKey(uid, uploaded.assetId, uploaded.version);
+    if (uploaded.photoUrl) {
+      resolvedUrlCache.set(cacheKey, {
+        url: uploaded.photoUrl,
+        isObjectUrl: false,
+        expiresAt: uploaded.expiresAt,
+      });
+    }
+    notifyAvatarCacheChanged(uid);
+    return uploaded;
+  }
+
   if (isFirebaseStorageConfigured && firebaseStorage) {
     const storagePath = `avatars/${uid}/${assetId}.${ext}`;
     const storageRef = ref(firebaseStorage, storagePath);
@@ -268,7 +295,9 @@ export async function deleteCustomAvatarAsset({ uid, assetId }) {
   if (!uid || !assetId) return;
 
   try {
-    if (assetId.startsWith('avatars/') && isFirebaseStorageConfigured && firebaseStorage) {
+    if (isNeonBackendActive() && UUID_ASSET_REGEX.test(String(assetId))) {
+      await neonDeletePrivateAvatar(assetId);
+    } else if (assetId.startsWith('avatars/') && isFirebaseStorageConfigured && firebaseStorage) {
       // Safety check: verify ownership prefix before deleting
       if (!assetId.startsWith(`avatars/${uid}/`)) return;
       await deleteObject(ref(firebaseStorage, assetId));
@@ -315,11 +344,28 @@ export async function resolveCustomAvatarUrl(profile) {
 
   const cacheKey = makeCacheKey(uid, assetId || directUrl, version);
   if (resolvedUrlCache.has(cacheKey)) {
-    return resolvedUrlCache.get(cacheKey).url;
+    const cached = resolvedUrlCache.get(cacheKey);
+    if (!cached.expiresAt || cached.expiresAt > Date.now()) {
+      return cached.url;
+    }
+    resolvedUrlCache.delete(cacheKey);
   }
 
-  // If HTTPS download URL is stored directly (Firebase Storage mode), use it with version query param
+  const isSigV4Presigned = Boolean(
+    directUrl && /X-Amz-Signature=/i.test(directUrl)
+  );
+
+  // If HTTPS download URL is supplied directly:
+  // - Never mutate query params on SigV4 presigned URLs (Neon Object Storage) or the signature invalidates!
   if (directUrl && /^https?:\/\//i.test(directUrl)) {
+    if (isSigV4Presigned) {
+      resolvedUrlCache.set(cacheKey, {
+        url: directUrl,
+        isObjectUrl: false,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+      });
+      return directUrl;
+    }
     const versionedUrl =
       version && !directUrl.includes('cqv=')
         ? `${directUrl}${directUrl.includes('?') ? '&' : '?'}cqv=${version}`
@@ -335,6 +381,19 @@ export async function resolveCustomAvatarUrl(profile) {
 
   const loadPromise = (async () => {
     try {
+      if (isNeonBackendActive() && assetId && UUID_ASSET_REGEX.test(String(assetId))) {
+        const refreshed = await neonGetPrivateAvatarUrl(assetId);
+        if (refreshed?.downloadUrl) {
+          resolvedUrlCache.set(cacheKey, {
+            url: refreshed.downloadUrl,
+            isObjectUrl: false,
+            expiresAt: refreshed.expiresAt,
+          });
+          return refreshed.downloadUrl;
+        }
+        return null;
+      }
+
       if (assetId && assetId.startsWith('avatars/') && isFirebaseStorageConfigured && firebaseStorage) {
         const refreshedUrl = await getDownloadURL(ref(firebaseStorage, assetId));
         resolvedUrlCache.set(cacheKey, { url: refreshedUrl, isObjectUrl: false });
