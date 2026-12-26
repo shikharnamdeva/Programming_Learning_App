@@ -9,6 +9,9 @@ import DashboardPage from './pages/DashboardPage';
 import LearningPathPage from './pages/LearningPathPage';
 import LessonPage from './pages/LessonPage';
 import AchievementsPage from './pages/AchievementsPage';
+import LeaderboardPage from './pages/LeaderboardPage';
+import ProfilePage from './pages/ProfilePage';
+import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
   const { user, toasts, dismissToast } = useAuth();
@@ -47,6 +50,30 @@ export default function App() {
           element={
             <ProtectedRoute>
               <AchievementsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/leaderboard"
+          element={
+            <ProtectedRoute>
+              <LeaderboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
             </ProtectedRoute>
           }
         />
