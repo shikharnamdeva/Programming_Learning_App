@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, Tabs } from '../components/ui/DesignSystem';
+import { ProfileAvatar } from '../components/avatar/ProfileAvatar';
 import { LEADERBOARD_TIE_BREAKING_POLICY } from '../lib/constants';
 import {
   fetchLeaderboard,
@@ -55,7 +56,7 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     loadBoard();
-  }, [loadBoard, user?.totalXP]);
+  }, [loadBoard, user?.totalXP, user?.avatarType, user?.avatarId, user?.avatarPhotoVersion]);
 
   const handleAddFriend = async (e) => {
     e.preventDefault();
@@ -283,9 +284,12 @@ export default function LeaderboardPage() {
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <span className="w-9 h-9 rounded-xl bg-slate-200/80 dark:bg-navy-800 flex items-center justify-center text-lg">
-                            {row.avatarEmoji}
-                          </span>
+                          <ProfileAvatar
+                            profile={row.isCurrentUser ? user : row}
+                            size="sm"
+                            shape="circle"
+                            ring={row.isCurrentUser}
+                          />
                           <div>
                             <p className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                               @{row.username}
@@ -349,7 +353,12 @@ export default function LeaderboardPage() {
               <span className="font-display font-extrabold text-lg">
                 #{currentUserEntry.rank}
               </span>
-              <span className="text-xl">{currentUserEntry.avatarEmoji}</span>
+              <ProfileAvatar
+                profile={currentUserEntry.isCurrentUser ? user : currentUserEntry}
+                size="sm"
+                shape="circle"
+                ring
+              />
               <span className="font-bold">@{currentUserEntry.username}</span>
             </div>
             <span className="font-mono font-extrabold text-quest-purple dark:text-quest-cyanLight">
@@ -393,8 +402,13 @@ function PodiumCard({ entry, place, highlight = false }) {
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{medals[place]}</span>
         )}
       </div>
-      <div className="w-16 h-16 mx-auto rounded-2xl bg-white dark:bg-navy-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-3xl shadow-md">
-        {entry.avatarEmoji}
+      <div className="flex justify-center">
+        <ProfileAvatar
+          profile={entry}
+          size="lg"
+          shape="circle"
+          ring={highlight || entry.isCurrentUser}
+        />
       </div>
       <div>
         <p className="font-display font-extrabold text-base text-slate-900 dark:text-white truncate">

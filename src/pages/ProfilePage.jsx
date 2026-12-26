@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, ProgressBar, StatCard } from '../components/ui/DesignSystem';
+import { ProfileAvatar } from '../components/avatar/ProfileAvatar';
 import { getLeagueForXP } from '../lib/constants';
 import { getRecentISTDateKeys } from '../lib/timezone';
 import {
@@ -83,9 +84,7 @@ export default function ProfilePage() {
         {/* Profile Header Card */}
         <Card glow className="p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-quest-purple to-quest-cyan flex items-center justify-center text-4xl shadow-glow-purple shrink-0">
-              {user?.avatarEmoji || '🦊'}
-            </div>
+            <ProfileAvatar profile={user} size="xl" shape="circle" ring eager />
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">

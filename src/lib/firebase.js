@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 
@@ -26,6 +27,7 @@ let firebaseApp = null;
 let firebaseAuth = null;
 let firebaseDb = null;
 let firebaseFunctions = null;
+let firebaseStorage = null;
 let googleProvider = null;
 let emulatorsConnected = false;
 
@@ -35,6 +37,9 @@ if (isFirebaseConfigured) {
     firebaseAuth = getAuth(firebaseApp);
     firebaseDb = getFirestore(firebaseApp);
     firebaseFunctions = getFunctions(firebaseApp);
+    if (firebaseConfig.storageBucket) {
+      firebaseStorage = getStorage(firebaseApp);
+    }
     googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -42,6 +47,9 @@ if (isFirebaseConfigured) {
       connectAuthEmulator(firebaseAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
       connectFirestoreEmulator(firebaseDb, '127.0.0.1', 8080);
       connectFunctionsEmulator(firebaseFunctions, '127.0.0.1', 5001);
+      if (firebaseStorage) {
+        connectStorageEmulator(firebaseStorage, '127.0.0.1', 9199);
+      }
       emulatorsConnected = true;
     }
   } catch (err) {
@@ -49,11 +57,14 @@ if (isFirebaseConfigured) {
   }
 }
 
-export { firebaseApp, firebaseAuth, firebaseDb, firebaseFunctions, googleProvider };
+export const isFirebaseStorageConfigured = Boolean(isFirebaseConfigured && firebaseConfig.storageBucket && firebaseStorage);
+
+export { firebaseApp, firebaseAuth, firebaseDb, firebaseFunctions, firebaseStorage, googleProvider };
 
 export function getFirebaseSetupStatus() {
   return {
     configured: isFirebaseConfigured,
+    storageConfigured: isFirebaseStorageConfigured,
     emulators: useFirebaseEmulators,
     projectId: firebaseConfig.projectId || null,
     modeLabel: isFirebaseConfigured
@@ -61,5 +72,8 @@ export function getFirebaseSetupStatus() {
         ? 'Firebase Emulator Suite'
         : `Firebase Cloud (${firebaseConfig.projectId})`
       : 'Local Persistent Sandbox (Firebase .env Not Configured)',
+    avatarStorageLabel: isFirebaseStorageConfigured
+      ? `Firebase Storage (${firebaseConfig.storageBucket})`
+      : 'Browser IndexedDB (Local device only — does not sync across devices)',
   };
 }

@@ -84,8 +84,8 @@ const UNIT2_MIGRATED_LEVEL_IDS = new Set([
 ]);
 
 /**
- * Non-destructive backward-compatible schema migration (v2 -> v3).
- * Preserves 100% of existing users, credentials, XP transactions, streaks, achievements, and progress!
+ * Non-destructive backward-compatible schema migration (v2 -> v3 -> v4).
+ * Preserves 100% of existing users, credentials, XP transactions, streaks, achievements, avatar choices, and progress!
  */
 export function migrateSandboxSchema(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
@@ -129,13 +129,44 @@ export function migrateSandboxSchema(parsed) {
     }
   });
 
-  migrated.version = 3;
+  // v3 -> v4: Non-destructive avatar schema migration (preserves all existing avatarId/avatarEmoji selections!)
+  Object.keys(migrated.users).forEach((uid) => {
+    const u = migrated.users[uid];
+    if (!u) return;
+    const preset = resolveAvatar(u.avatarId);
+    migrated.users[uid] = {
+      ...u,
+      avatarType: u.avatarType === 'custom' && (u.avatarPhotoId || u.avatarPhotoUrl) ? 'custom' : 'preset',
+      avatarId: u.avatarId || preset.id,
+      avatarEmoji: u.avatarEmoji || preset.emoji,
+      avatarPhotoId: u.avatarPhotoId || null,
+      avatarPhotoVersion: Number(u.avatarPhotoVersion) || 0,
+      avatarPhotoUrl: u.avatarPhotoUrl || null,
+    };
+  });
+
+  Object.keys(migrated.publicProfiles).forEach((uid) => {
+    const p = migrated.publicProfiles[uid];
+    if (!p) return;
+    const preset = resolveAvatar(p.avatarId);
+    migrated.publicProfiles[uid] = {
+      ...p,
+      avatarType: p.avatarType === 'custom' && (p.avatarPhotoId || p.avatarPhotoUrl) ? 'custom' : 'preset',
+      avatarId: p.avatarId || preset.id,
+      avatarEmoji: p.avatarEmoji || preset.emoji,
+      avatarPhotoId: p.avatarPhotoId || null,
+      avatarPhotoVersion: Number(p.avatarPhotoVersion) || 0,
+      avatarPhotoUrl: p.avatarPhotoUrl || null,
+    };
+  });
+
+  migrated.version = 4;
   return migrated;
 }
 
 function createInitialSandboxState(now = Date.now()) {
   const state = {
-    version: 3,
+    version: 4,
     credentials: {},
     users: {},
     publicProfiles: {},
@@ -337,12 +368,12 @@ export function loadSandboxDB() {
       localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(fresh));
       return fresh;
     }
-    if (parsed.version === 2) {
+    if (parsed.version === 2 || parsed.version === 3) {
       const upgraded = migrateSandboxSchema(parsed);
       localStorage.setItem(SANDBOX_DB_KEY, JSON.stringify(upgraded));
       return upgraded;
     }
-    if (parsed.version === 3) {
+    if (parsed.version === 4) {
       return parsed;
     }
     const fresh = createInitialSandboxState();
@@ -690,6 +721,34 @@ export async function updatePermittedUserProfile(uid, updates = {}) {
     safePatch.avatarEmoji = av.emoji;
     publicPatch.avatarId = av.id;
     publicPatch.avatarEmoji = av.emoji;
+  }
+
+  // Centralized avatar selection model fields (never allows raw Base64 blobs or temp blob: URLs)
+  if (updates.avatarType !== undefined) {
+    const validType = updates.avatarType === 'custom' ? 'custom' : 'preset';
+    safePatch.avatarType = validType;
+    publicPatch.avatarType = validType;
+  }
+
+  if (updates.avatarPhotoId !== undefined) {
+    const photoId = updates.avatarPhotoId ? String(updates.avatarPhotoId).slice(0, 200) : null;
+    safePatch.avatarPhotoId = photoId;
+    publicPatch.avatarPhotoId = photoId;
+  }
+
+  if (updates.avatarPhotoVersion !== undefined) {
+    const ver = Math.max(0, Number(updates.avatarPhotoVersion) || 0);
+    safePatch.avatarPhotoVersion = ver;
+    publicPatch.avatarPhotoVersion = ver;
+  }
+
+  if (updates.avatarPhotoUrl !== undefined) {
+    const urlStr = updates.avatarPhotoUrl ? String(updates.avatarPhotoUrl) : null;
+    if (urlStr && (urlStr.startsWith('data:') || urlStr.startsWith('blob:'))) {
+      throw new Error('Temporary blob or Base64 data URLs cannot be stored directly in user profiles.');
+    }
+    safePatch.avatarPhotoUrl = urlStr;
+    publicPatch.avatarPhotoUrl = urlStr;
   }
 
   if (updates.selectedLanguage !== undefined) {
@@ -1079,7 +1138,12 @@ export async function fetchAdminOverview(uid) {
     uid: u.uid,
     username: u.username,
     email: u.email,
+    avatarType: u.avatarType || 'preset',
+    avatarId: u.avatarId || 'cyber-fox',
     avatarEmoji: u.avatarEmoji,
+    avatarPhotoId: u.avatarPhotoId || null,
+    avatarPhotoVersion: u.avatarPhotoVersion || 0,
+    avatarPhotoUrl: u.avatarPhotoUrl || null,
     totalXP: u.totalXP,
     currentStreak: u.currentStreak,
     selectedLanguage: u.selectedLanguage || 'c',

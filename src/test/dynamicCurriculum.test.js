@@ -249,7 +249,8 @@ describe('CODEQUEST 2.0 — Dynamic Multi-Unit, Unlimited-Level Curriculum & Mig
     };
 
     const migrated = migrateSandboxSchema(legacyV2);
-    expect(migrated.version).toBe(3);
+    // Chains cleanly through v3 (dynamic units/levels) -> v4 (custom profile picture fields)
+    expect(migrated.version).toBe(4);
     expect(migrated.users.u1.totalXP).toBe(420);
     expect(migrated.xpTransactions.tx_u1_legacy.amount).toBe(420);
     expect(migrated.userAchievements.u1_first_steps.badgeId).toBe('first_steps');

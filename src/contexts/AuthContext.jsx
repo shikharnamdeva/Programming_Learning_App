@@ -1,5 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  clearAvatarUrlCache,
+} from '../services/avatarStorageService';
+import {
   subscribeToAuthChanges,
   registerAccount,
   loginWithEmail,
@@ -57,7 +60,14 @@ export function AuthProvider({ children }) {
   }, [user?.uid]);
 
   useEffect(() => {
+    let lastUid = null;
     const unsubscribe = subscribeToAuthChanges(async (authUser) => {
+      const nextUid = authUser?.uid || null;
+      // Clear cached Object URLs whenever switching accounts or signing out so previous photos never linger
+      if (lastUid && lastUid !== nextUid) {
+        clearAvatarUrlCache(lastUid);
+      }
+      lastUid = nextUid;
       setUser(authUser);
       if (authUser?.uid) {
         try {
@@ -100,17 +110,21 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    const prevUid = user?.uid;
     await logoutAccount();
+    clearAvatarUrlCache(prevUid || null);
     setUser(null);
     setSnapshot(null);
     pushToast('Signed out safely.', 'info');
   };
 
-  const updateProfile = async (updates) => {
+  const updateProfile = async (updates, { silent = false } = {}) => {
     if (!user?.uid) throw new Error('Not signed in.');
     const updated = await updatePermittedUserProfile(user.uid, updates);
     await refreshSnapshot(user.uid);
-    pushToast('Profile settings saved!', 'success');
+    if (!silent) {
+      pushToast('Profile settings saved!', 'success');
+    }
     return updated;
   };
 

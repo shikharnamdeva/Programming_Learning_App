@@ -770,8 +770,12 @@ export function computeLeaderboardRankings(
     return {
       uid: pub.uid,
       username: pub.username,
+      avatarType: pub.avatarType || 'preset',
       avatarId: pub.avatarId || 'cyber-fox',
       avatarEmoji: pub.avatarEmoji || '🦊',
+      avatarPhotoId: pub.avatarPhotoId || null,
+      avatarPhotoVersion: pub.avatarPhotoVersion || 0,
+      avatarPhotoUrl: pub.avatarPhotoUrl || null,
       xp,
       lifetimeXP: ledgerTotals[pub.uid] !== undefined && !useWeekly ? xp : pub.totalXP || 0,
       currentStreak: pub.currentStreak || 0,

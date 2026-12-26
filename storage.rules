@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isAllowedImage() {
+      return request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+    }
+
+    // User profile avatars stored strictly under /avatars/{uid}/{assetFile}
+    // Public read supports leaderboard/profile display for signed-in users only (never unrestricted anonymous scraping).
+    match /avatars/{uid}/{assetFile} {
+      allow read: if request.auth != null;
+
+      allow create, update: if isOwner(uid)
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && isAllowedImage()
+        && assetFile.matches('^av_[a-zA-Z0-9_-]+\\.(jpg|png|webp)$');
+
+      allow delete: if isOwner(uid);
+    }
+
+    // Deny all other storage paths by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

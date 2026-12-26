@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, ProgressBar, StatCard } from '../components/ui/DesignSystem';
+import { ProfileAvatar } from '../components/avatar/ProfileAvatar';
 import { DAILY_MISSIONS_CATALOG, getLeagueForXP } from '../lib/constants';
 import { getRecentISTDateKeys, getISTDateKey } from '../lib/timezone';
 import {
@@ -59,7 +60,7 @@ export default function DashboardPage() {
     return () => {
       mounted = false;
     };
-  }, [user?.uid, user?.totalXP]);
+  }, [user?.uid, user?.totalXP, user?.avatarType, user?.avatarId, user?.avatarPhotoVersion]);
 
   const dailyGoalXP = user?.dailyGoalXP || 50;
   const league = getLeagueForXP(user?.totalXP || 0);
@@ -100,9 +101,12 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
-                Welcome back, @{user?.username || 'coder'}! {user?.avatarEmoji || '🦊'}
-              </h1>
+              <div className="flex items-center gap-3.5">
+                <ProfileAvatar profile={user} size="lg" shape="circle" ring eager />
+                <h1 className="text-2xl sm:text-3xl font-display font-extrabold text-slate-900 dark:text-white">
+                  Welcome back, @{user?.username || 'coder'}!
+                </h1>
+              </div>
 
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-2xl">
                 {analytics.isCourseCompleted
@@ -499,7 +503,11 @@ export default function DashboardPage() {
                       <span className="w-6 text-center font-display font-bold">
                         {item.rank === 1 ? <Crown className="w-4 h-4 text-amber-400 mx-auto" /> : `#${item.rank}`}
                       </span>
-                      <span className="text-base">{item.avatarEmoji}</span>
+                      <ProfileAvatar
+                        profile={item.isCurrentUser ? user : item}
+                        size="xs"
+                        shape="circle"
+                      />
                       <span className="font-bold text-slate-900 dark:text-white truncate">
                         @{item.username}
                       </span>

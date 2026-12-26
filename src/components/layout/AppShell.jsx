@@ -23,6 +23,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { getFirebaseSetupStatus } from '../../lib/firebase';
 import { Pill, Skeleton, Modal, Button } from '../ui/DesignSystem';
+import { ProfileAvatar } from '../avatar/ProfileAvatar';
 
 export function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -188,9 +189,7 @@ export function AppShell({ children }) {
           {user && (
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-navy-800/80">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-quest-purple to-quest-cyan flex items-center justify-center text-lg shrink-0">
-                  {user.avatarEmoji || '🦊'}
-                </span>
+                <ProfileAvatar profile={user} size="sm" shape="circle" ring eager />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                     @{user.username}

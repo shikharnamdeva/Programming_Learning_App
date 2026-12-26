@@ -428,7 +428,12 @@ export const getLeaderboard = onCall(async (request) => {
     .map((p) => ({
       uid: p.uid,
       username: p.username,
+      avatarType: p.avatarType || 'preset',
+      avatarId: p.avatarId || 'cyber-fox',
       avatarEmoji: p.avatarEmoji || '🦊',
+      avatarPhotoId: p.avatarPhotoId || null,
+      avatarPhotoVersion: p.avatarPhotoVersion || 0,
+      avatarPhotoUrl: p.avatarPhotoUrl || null,
       xp: totals[p.uid] || 0,
       lastXpAt: lastTs[p.uid] || Number.MAX_SAFE_INTEGER,
       completedLevelsCount: p.completedLevelsCount || 0,

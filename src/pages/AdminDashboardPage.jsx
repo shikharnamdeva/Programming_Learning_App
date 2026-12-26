@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button, Card, Pill, StatCard, Tabs } from '../components/ui/DesignSystem';
+import { ProfileAvatar } from '../components/avatar/ProfileAvatar';
 import { XP_REWARDS, LEVEL_PASS_THRESHOLD } from '../lib/constants';
 import {
   getAllLanguages,
@@ -329,7 +330,10 @@ export default function AdminDashboardPage() {
                   {(overview?.users || []).map((u) => (
                     <tr key={u.uid}>
                       <td className="py-2.5 px-3 font-bold">
-                        {u.avatarEmoji} @{u.username}
+                        <div className="flex items-center gap-2.5">
+                          <ProfileAvatar profile={u.uid === user?.uid ? user : u} size="xs" shape="circle" />
+                          <span>@{u.username}</span>
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 text-xs text-slate-500 font-mono">{u.email}</td>
                       <td className="py-2.5 px-3 font-mono">

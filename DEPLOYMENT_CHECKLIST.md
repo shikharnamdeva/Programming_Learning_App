@@ -11,10 +11,10 @@ Use this checklist before marking a production deployment live.
 - [ ] Create a Firebase project in the Firebase Console.
 - [ ] Enable **Authentication** providers: **Email/Password** and **Google**.
 - [ ] Create a **Cloud Firestore** database in production mode (`asia-south1` Mumbai recommended for Indian audience).
-- [ ] Deploy Firestore Security Rules and Composite Indexes:
+- [ ] Deploy Firestore Security Rules, Storage Rules, and Composite Indexes:
   ```bash
   firebase use <your-firebase-project-id>
-  firebase deploy --only firestore:rules,firestore:indexes
+  firebase deploy --only firestore:rules,firestore:indexes,storage
   ```
 - [ ] Upgrade Firebase project to Blaze plan (required by Google Cloud for Cloud Functions) and deploy functions:
   ```bash
