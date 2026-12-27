@@ -9,6 +9,10 @@ function codeEscapeDevApiPlugin() {
         const mod = await import('./api/code-escape.js');
         return mod.default(req, res);
       });
+      server.middlewares.use('/api/code-tanks', async (req, res) => {
+        const mod = await import('./api/code-tanks.js');
+        return mod.default(req, res);
+      });
     },
   };
 }

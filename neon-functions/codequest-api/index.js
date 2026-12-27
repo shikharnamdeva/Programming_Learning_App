@@ -19,6 +19,7 @@ import pg from 'pg';
 import { attachDatabasePool } from '@neon/functions';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createCodeEscapeHonoRouter } from './codeEscapeRoutes.js';
+import { createCodeTanksHonoRouter } from './codeTanksRoutes.js';
 import {
   S3Client,
   PutObjectCommand,
@@ -1299,5 +1300,6 @@ app.delete('/avatars/:fileId', requireAuth, async (c) => {
 });
 
 app.route('/code-escape', createCodeEscapeHonoRouter(requireAuth));
+app.route('/code-tanks', createCodeTanksHonoRouter(requireAuth));
 
 export default app;

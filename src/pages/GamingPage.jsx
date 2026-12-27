@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { KeyRound, Swords } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton } from '../components/ui/DesignSystem';
 import { useAuth } from '../contexts/AuthContext';
@@ -7,6 +9,9 @@ import { MultiplayerLobby } from '../components/game/MultiplayerLobby';
 import { EscapeRoomScene } from '../components/game/EscapeRoomScene';
 import { VictoryScreen } from '../components/game/VictoryScreen';
 import { TimeoutScreen } from '../components/game/TimeoutScreen';
+const CodeTanksGame = React.lazy(() =>
+  import('../components/codetanks/CodeTanksGame').then((m) => ({ default: m.CodeTanksGame }))
+);
 import {
   escapeSoundEffects,
   isEscapeAudioMuted,
@@ -28,6 +33,23 @@ import {
 
 export default function GamingPage() {
   const { user, pushToast } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [activeGame, setActiveGame] = useState(() =>
+    searchParams.get('game') === 'code-tanks' ? 'code-tanks' : 'code-escape'
+  );
+  const [tanksMatchActive, setTanksMatchActive] = useState(false);
+
+  const handleSelectGame = (gameId) => {
+    setActiveGame(gameId);
+    const nextParams = new URLSearchParams(searchParams);
+    if (gameId === 'code-tanks') {
+      nextParams.set('game', 'code-tanks');
+    } else {
+      nextParams.delete('game');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const [bootstrapping, setBootstrapping] = useState(true);
   const [multiplayerAvailable, setMultiplayerAvailable] = useState(true);
@@ -308,73 +330,140 @@ export default function GamingPage() {
   };
 
   const roomStatus = sessionView?.room?.status;
+  const showGameSwitcher = !sessionView && !tanksMatchActive;
 
   return (
     <AppShell>
-      {bootstrapping ? (
-        <div className="space-y-4">
-          <Skeleton className="h-44 w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-      ) : !sessionView ? (
-        <GameModeSelector
-          defaultLanguageId={user?.selectedLanguage || 'c'}
-          stats={personalStats}
-          multiplayerAvailable={multiplayerAvailable}
-          offlineNotice={offlineNotice}
-          restorableRoom={restorableRoom}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          onResumeRoom={() => restorableRoom && activateSession(restorableRoom)}
-          onStartSinglePlayer={handleStartSingle}
-          onCreateMultiplayerRoom={handleCreateMultiplayer}
-          onJoinMultiplayerRoom={handleJoinMultiplayer}
-          busy={busy}
-          error={hubError}
-        />
-      ) : roomStatus === 'waiting' ? (
-        <MultiplayerLobby
-          sessionView={sessionView}
-          currentUserUid={user?.uid}
-          connectionState={connectionState}
-          onUpdateConfig={handleUpdateLobby}
-          onStartMatch={handleLaunchMultiplayer}
-          onLeaveLobby={handleReturnToHub}
-          busy={busy}
-          error={hubError}
-        />
-      ) : roomStatus === 'escaped' ? (
-        <VictoryScreen
-          sessionView={sessionView}
-          currentUserUid={user?.uid}
-          onPlayAgain={handlePlayAgain}
-          onReturnToHub={handleReturnToHub}
-        />
-      ) : roomStatus === 'expired' ? (
-        <TimeoutScreen
-          sessionView={sessionView}
-          currentUserUid={user?.uid}
-          onPlayAgain={handlePlayAgain}
-          onReturnToHub={handleReturnToHub}
-        />
-      ) : (
-        <EscapeRoomScene
-          sessionView={sessionView}
-          currentUserUid={user?.uid}
-          connectionState={connectionState}
-          muted={muted}
-          onToggleMute={handleToggleMute}
-          submitting={submitting}
-          openingExit={openingExit}
-          feedbackError={puzzleError}
-          keyCelebration={keyCelebration}
-          onDismissCelebration={() => setKeyCelebration(null)}
-          onSubmitStageAnswer={handleSubmitAnswer}
-          onOpenExit={handleOpenExit}
-          onTimerExpired={handleTimerExpired}
-          onLeaveGame={handleReturnToHub}
-        />
-      )}
+      <div className="space-y-5">
+        {/* Clean, Uncluttered 1-Click Game Switcher (Auto-hidden during active gameplay) */}
+        {showGameSwitcher && (
+          <div
+            data-testid="gaming-arcade-switcher"
+            role="tablist"
+            aria-label="Select CodeQuest Game"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2 rounded-2xl bg-slate-950/95 border border-slate-800 shadow-lg"
+          >
+            <div className="px-3 py-1">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-cyan-400">
+                CODEQUEST GAMING ARCADE
+              </p>
+              <p className="text-xs text-slate-400">
+                Switch effortlessly between solo/race escape puzzles and 1v1 coding tank combat
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeGame === 'code-escape'}
+                data-testid="switch-to-code-escape"
+                onClick={() => handleSelectGame('code-escape')}
+                className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-display font-bold transition-all ${
+                  activeGame === 'code-escape'
+                    ? 'bg-gradient-to-r from-violet-600 to-cyan-500 text-white shadow-md shadow-cyan-500/20'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                }`}
+              >
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span>CODE ESCAPE</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeGame === 'code-tanks'}
+                data-testid="switch-to-code-tanks"
+                onClick={() => handleSelectGame('code-tanks')}
+                className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-display font-bold transition-all ${
+                  activeGame === 'code-tanks'
+                    ? 'bg-gradient-to-r from-cyan-500 via-blue-600 to-rose-500 text-white shadow-md shadow-cyan-500/25'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                }`}
+              >
+                <Swords className="w-4 h-4 shrink-0" />
+                <span>CODE TANKS</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeGame === 'code-tanks' ? (
+          <React.Suspense
+            fallback={
+              <div className="space-y-4">
+                <Skeleton className="h-44 w-full" />
+                <Skeleton className="h-64 w-full" />
+              </div>
+            }
+          >
+            <CodeTanksGame onActiveMatchStateChange={setTanksMatchActive} />
+          </React.Suspense>
+        ) : bootstrapping ? (
+          <div className="space-y-4">
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-64 w-full" />
+          </div>
+        ) : !sessionView ? (
+          <GameModeSelector
+            defaultLanguageId={user?.selectedLanguage || 'c'}
+            stats={personalStats}
+            multiplayerAvailable={multiplayerAvailable}
+            offlineNotice={offlineNotice}
+            restorableRoom={restorableRoom}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            onResumeRoom={() => restorableRoom && activateSession(restorableRoom)}
+            onStartSinglePlayer={handleStartSingle}
+            onCreateMultiplayerRoom={handleCreateMultiplayer}
+            onJoinMultiplayerRoom={handleJoinMultiplayer}
+            busy={busy}
+            error={hubError}
+          />
+        ) : roomStatus === 'waiting' ? (
+          <MultiplayerLobby
+            sessionView={sessionView}
+            currentUserUid={user?.uid}
+            connectionState={connectionState}
+            onUpdateConfig={handleUpdateLobby}
+            onStartMatch={handleLaunchMultiplayer}
+            onLeaveLobby={handleReturnToHub}
+            busy={busy}
+            error={hubError}
+          />
+        ) : roomStatus === 'escaped' ? (
+          <VictoryScreen
+            sessionView={sessionView}
+            currentUserUid={user?.uid}
+            onPlayAgain={handlePlayAgain}
+            onReturnToHub={handleReturnToHub}
+          />
+        ) : roomStatus === 'expired' ? (
+          <TimeoutScreen
+            sessionView={sessionView}
+            currentUserUid={user?.uid}
+            onPlayAgain={handlePlayAgain}
+            onReturnToHub={handleReturnToHub}
+          />
+        ) : (
+          <EscapeRoomScene
+            sessionView={sessionView}
+            currentUserUid={user?.uid}
+            connectionState={connectionState}
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            submitting={submitting}
+            openingExit={openingExit}
+            feedbackError={puzzleError}
+            keyCelebration={keyCelebration}
+            onDismissCelebration={() => setKeyCelebration(null)}
+            onSubmitStageAnswer={handleSubmitAnswer}
+            onOpenExit={handleOpenExit}
+            onTimerExpired={handleTimerExpired}
+            onLeaveGame={handleReturnToHub}
+          />
+        )}
+      </div>
     </AppShell>
   );
 }
